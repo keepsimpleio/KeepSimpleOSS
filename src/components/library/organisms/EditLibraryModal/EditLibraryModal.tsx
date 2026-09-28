@@ -10,7 +10,7 @@ import {
 } from '@utils/library/schema/editLibrarySchema';
 import axios from 'axios';
 import classNames from 'classnames';
-import { useRouter } from 'next/router';
+import Router, { useRouter } from 'next/router';
 import React, { JSX, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
@@ -206,18 +206,33 @@ export function EditLibraryModal(props: EditLibraryModalProps): JSX.Element {
       swapped = true;
       setAccountData(freshUser);
     };
-    const onLibraryPage = router.pathname.startsWith('/library/[username]');
-    if (onLibraryPage && freshUser.username) {
-      router.events.on('beforeHistoryChange', swap);
-      try {
-        await router.replace(libraryPath(freshUser.username), undefined, {
-          scroll: false,
-        });
-      } catch (error) {
-        console.error('EditLibraryModal could not follow the rename:', error);
-      } finally {
-        router.events.off('beforeHistoryChange', swap);
-      }
+    const target = freshUser.username ? libraryPath(freshUser.username) : null;
+    const onLibraryPage = () =>
+      Router.pathname.startsWith('/library/[username]');
+    if (!target || !onLibraryPage()) {
+      swap();
+      return;
+    }
+    router.events.on('beforeHistoryChange', swap);
+    try {
+      await router.replace(target, undefined, { scroll: false });
+    } catch (error) {
+      console.error('EditLibraryModal could not follow the rename:', error);
+    } finally {
+      router.events.off('beforeHistoryChange', swap);
+    }
+    if (swapped) return;
+    // The move failed or was cancelled (a cancelled route resolves false
+    // rather than throwing). The rename is already saved, so if the page still
+    // stands on the old address a full load of the new one brings the name
+    // and the address back together; anywhere else the name can simply change.
+    const stillOnOldAddress =
+      onLibraryPage() &&
+      String(Router.query.username ?? '').toLowerCase() ===
+        currentUsername.toLowerCase();
+    if (stillOnOldAddress) {
+      window.location.assign(target);
+      return;
     }
     swap();
   };
