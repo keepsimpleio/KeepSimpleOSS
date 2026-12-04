@@ -14,7 +14,7 @@ Full rules are in `AGENTS.md` at the repo root. Read it for details. This is the
 ## Before Writing Code
 
 1. Read `AGENTS.md` for the full rules.
-2. If writing styles and the user didn't give explicit values, read `keepsimple-style.md` at the repo root. It defines the design system (colors, typography, textures, card patterns). Do not invent values or copy hardcoded hex from neighboring files.
+2. If writing styles and the user didn't give explicit values, read the `keepsimple-style` skill. It defines the design system (colors, typography, textures, card patterns). Do not invent values or copy hardcoded hex from neighboring files.
 3. If a pattern in this skill or `AGENTS.md` conflicts with what you see in the codebase, **`AGENTS.md` wins** for new code.
 
 ---
@@ -37,9 +37,9 @@ When creating or modifying a component:
 ## Styling Rules
 
 - **SCSS Modules only.** No Tailwind, no CSS-in-JS, no inline styles (except single dynamic properties).
-- **Design system first.** Read `keepsimple-style.md` before writing new styles. The hardcoded values in existing SCSS files are legacy.
-- **Class naming:** PascalCase for new code (`.Card`, `.Wrapper`, `.Title`).
-- **Conditional classes:** `cn(styles.Card, { [styles.active]: isActive })`.
+- **Design system first.** Read the `keepsimple-style` skill before writing new styles. The hardcoded values in existing SCSS files are legacy.
+- **Class naming:** camelCase for new code (`.card`, `.cardItem`, `.title`).
+- **Conditional classes:** `cn(styles.card, { [styles.active]: isActive })`.
 - **Global CSS** can only be imported in `_app.tsx`.
 
 ---
@@ -108,7 +108,8 @@ Use path aliases for cross-folder imports. Relative imports only within the same
 - State management libraries
 - Testing frameworks beyond Playwright
 - Import global CSS outside `_app.tsx`
-- Invent design values — read `keepsimple-style.md`
+- Invent design values; read the `keepsimple-style` skill
+- Commit personal files (`docker-compose.*.yml` overrides, local `.env.*`, editor configs), build output or debug leftovers; audit `git diff --cached --stat` before every commit and gitignore what does not belong
 
 ---
 

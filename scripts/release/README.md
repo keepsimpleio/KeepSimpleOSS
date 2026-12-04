@@ -83,3 +83,27 @@ When the local CMS checkout exists, the batch check exercises its validator too.
 A frontend-only CI run does not prove the CMS validator has been deployed.
 
 Personal library metadata now uses the public username and a fixed personal-notes description. The thumbnail endpoint renders a 1200 by 630 PNG from local artwork and fonts after anonymous library lookup. Unknown libraries return 404; CMS failures return 503 without caching. Successful PNG responses cache for one hour. Each endpoint request emits a JSON event to container logs. Wolf retains the approved static card and collection date. The SEO check renders Latin, Cyrillic and Armenian samples and exercises endpoint method, lookup and failure responses.
+
+## Release lessons (Wolf, 2026-09-07)
+
+These moved here from CLAUDE.md on 2026-12-04 with their meaning unchanged. The two gates themselves (Wolf's direct word for staging and production, and notice before any repeat build) stay in CLAUDE.md.
+
+Before a repeat build: tell Wolf why another build is needed and wait for his decision on the batch; he may have tasks to include. Approval for an earlier release is not approval for an additional build. This was ordered after the Library cover correction caused an unannounced full build. A build already running when such a decision is pending finishes; do not restart it.
+
+Why speed matters: the Library release repeated an AI review after staging approval, rebuilt both images, waited for downloads, then needed another build because the cover fallback's intermediate redirect had not gone through the real handler before release.
+
+Running the release:
+
+- Keep one agreed release branch per repository. Do not split fixes into extra branches or independent releases without Wolf's request.
+- Before production approval, prepare the release comparison, dependency order, checks and rollback reference. Preserve production-only changes when merging an older staging base. Surface actual blockers before the approval step.
+- Reuse completed AI review and checks only when the release diff and relevant target context are unchanged. Do not request another full review for identical code. Required GitHub checks still apply; never bypass protection. A workflow change that avoids duplicate automatic review must keep this guard.
+- Start independent frontend and backend builds together. Order deployment only where the frontend depends on new backend fields. Do not leave one approved build idle while waiting for an unrelated review or image download.
+- Validate provider fallbacks with the complete application handler from the production network before merging. A direct download that follows redirects does not prove the allowlisted handler accepts intermediate hosts; for Open Library this includes archive.org `download/l*covers*/` redirects.
+- Treat SQL null in legacy boolean fields as unset when that is the application contract. Separate persistence failures from probe assertions that are too strict about framework input coercion; never claim a whole probe passed if it did not.
+- Measure review, build, image transfer and rollout separately in the release journal. Announce milestone changes; keep waiting messages short.
+
+CI, images and rollout:
+
+- A Docker layer cache was tried and removed on 2026-09-08 (numbers above). Do not reintroduce it without a smaller layer. The builder and runner stages carry .env files and must never be exported to any cache. Reference production run: cleanup 35s, build 5m29s of which yarn install 74s, push 3m22s, registry poll about 6 min. Image export and push (about 4 min) are the node_modules copy in the runner stage; only standalone output or a slimmer runner removes it, as separate work.
+- Do not promote the staging image to production by retagging: the workflow injects different env files and Next.js embeds `NEXT_PUBLIC` values at build time. A single promotable image needs runtime configuration separated first.
+- Documentation-only lessons never justify a production rebuild. Save them locally and in MemPalace; tracked rules ship with the next code release.
