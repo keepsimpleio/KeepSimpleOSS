@@ -1,20 +1,5 @@
-import cn from 'classnames';
-import Image from 'next/image';
-import { useRouter } from 'next/router';
-import React, { FC, useContext, useEffect, useState } from 'react';
-import Skeleton from 'react-loading-skeleton';
-
-import type { TRouter } from '@uxcore/local-types/global';
-import { uxCatLevels } from '@uxcore/local-types/uxcat-types/types';
-
-import { isLevelMilestone } from '@uxcore/lib/uxcat-helpers';
-
 import { userInfoUpdate } from '@uxcore/api/uxcat/settings';
-
-import testResultData from '@uxcore/data/uxcat/testResult';
-
 import BobIconWhite from '@uxcore/assets/icons/BobIconWhite';
-
 import AddToCalendar from '@uxcore/components/AddToCalendar';
 import Button from '@uxcore/components/Button';
 import CompletionBar from '@uxcore/components/CompletionBar';
@@ -24,6 +9,15 @@ import Result from '@uxcore/components/Result';
 import ScorePanel from '@uxcore/components/ScorePanel';
 import TestResultsAchievements from '@uxcore/components/TestResultsAchievements';
 import Toasts from '@uxcore/components/Toasts';
+import testResultData from '@uxcore/data/uxcat/testResult';
+import { isLevelMilestone } from '@uxcore/lib/uxcat-helpers';
+import type { TRouter } from '@uxcore/local-types/global';
+import { uxCatLevels } from '@uxcore/local-types/uxcat-types/types';
+import cn from 'classnames';
+import Image from 'next/image';
+import { useRouter } from 'next/router';
+import React, { FC, useContext, useEffect, useState } from 'react';
+import Skeleton from 'react-loading-skeleton';
 
 import 'react-toastify/dist/ReactToastify.css';
 import styles from './TestResultLayout.module.scss';
@@ -105,8 +99,7 @@ const TestResultLayout: FC<TestResultLayoutProps> = ({
   const testStartUrlFinal = finalTestInProgress
     ? '/uxcat/ongoing'
     : '/uxcat/start-test';
-  const bobUrl =
-    'https://chatgpt.com/g/g-BtuSiGF18-bob-bias-trickery-and-deception-by-uxcore-io/';
+  const bobUrl = 'https://windrunner.si/bob';
 
   const {
     greatJobTxt,
