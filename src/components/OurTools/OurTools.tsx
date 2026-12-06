@@ -44,7 +44,7 @@ const OurTools: FC<OurToolsProps> = ({
   const urls = {
     uxcore: '/uxcore',
     'company-management': '/company-management',
-    bob: 'https://chat.openai.com/g/g-BtuSiGF18-bob-trickery-and-deception-by-ux-core',
+    bob: 'https://windrunner.si/bob',
   };
 
   const icons = {
