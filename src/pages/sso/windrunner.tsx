@@ -2,7 +2,8 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { FC, useEffect, useState } from 'react';
 
-import { setRedirectCookie } from '@lib/cookies';
+import { deleteRedirectCookie } from '@lib/cookies';
+import { getAccessToken, removeCookie } from '@lib/library/cookie';
 
 import AuthLoader from '@components/AuthLoader';
 import LogIn from '@components/LogIn';
@@ -11,7 +12,18 @@ import LogIn from '@components/LogIn';
 // Signed in: the server confirms the session and we hand the visitor back to
 // Windrunner with a signed assertion. Not signed in: the usual KeepSimple
 // sign-in opens, and every sign-in path returns here through the redirect
-// cookie. This page reads the session and never changes it.
+// cookie. The only session change this page makes is the one the app already
+// makes everywhere: a token Strapi refuses is dropped.
+
+// An emailed sign-in link lives 15 minutes; the return cookie outlives it so
+// a visitor who signs in by email still comes back to Windrunner.
+const RETURN_COOKIE_SECONDS = 30 * 60;
+
+const rememberReturn = (path: string) => {
+  document.cookie = `redirectAfterLogin=${encodeURIComponent(
+    path,
+  )}; path=/; max-age=${RETURN_COOKIE_SECONDS}`;
+};
 
 const WindrunnerSso: FC = () => {
   const router = useRouter();
@@ -19,13 +31,21 @@ const WindrunnerSso: FC = () => {
 
   useEffect(() => {
     if (!router.isReady) return;
+    let cancelled = false;
 
     const askForSignIn = () => {
-      setRedirectCookie(router.asPath);
+      if (cancelled) return;
+      rememberReturn(router.asPath);
       setShowLogIn(true);
     };
 
-    const jwt = localStorage.getItem('accessToken');
+    const leave = (url?: string) => {
+      if (cancelled) return;
+      if (url) window.location.replace(url);
+      else router.back();
+    };
+
+    const jwt = getAccessToken();
     if (!jwt) {
       askForSignIn();
       return;
@@ -46,19 +66,32 @@ const WindrunnerSso: FC = () => {
       .then(async response => {
         const body = await response.json().catch(() => null);
         if (response.status === 401) {
+          // Strapi refused this token: drop it the way the rest of the app
+          // does, so the sign-in below starts clean instead of stalling on
+          // a dead session.
+          if (getAccessToken() === jwt) {
+            localStorage.removeItem('accessToken');
+            removeCookie('accessToken');
+            window.dispatchEvent(new Event('auth:expired'));
+          }
           askForSignIn();
           return;
         }
-        if (typeof body?.redirect === 'string') {
-          window.location.replace(body.redirect);
-        }
+        leave(typeof body?.redirect === 'string' ? body.redirect : undefined);
       })
-      .catch(() => askForSignIn());
+      .catch(() => leave());
+
+    return () => {
+      cancelled = true;
+    };
   }, [router.isReady]);
 
   const handleLogInVisibility = (show: boolean) => {
     setShowLogIn(show);
-    if (!show) router.back();
+    if (!show) {
+      deleteRedirectCookie();
+      router.back();
+    }
   };
 
   return (
