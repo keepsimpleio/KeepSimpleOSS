@@ -19,16 +19,22 @@ import {
 
 const STRAPI_TIMEOUT_MS = 5000;
 
+class StrapiUnavailable extends Error {}
+
+// null = Strapi refused the session (401/403). Anything else that is not a
+// user throws StrapiUnavailable, so an outage never reads as a bad session.
 const fetchStrapiUser = async (jwt: string): Promise<SsoUser | null> => {
   const base = process.env.NEXT_PUBLIC_STRAPI;
-  if (!base) return null;
+  if (!base) throw new StrapiUnavailable('no strapi url');
   const response = await fetch(`${base}/api/users/me`, {
     headers: { Authorization: `Bearer ${jwt}` },
     signal: AbortSignal.timeout(STRAPI_TIMEOUT_MS),
   });
-  if (!response.ok) return null;
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new StrapiUnavailable(String(response.status));
   const body = await response.json().catch(() => null);
-  return body && body.id != null ? (body as SsoUser) : null;
+  if (!body || body.id == null) throw new StrapiUnavailable('bad body');
+  return body as SsoUser;
 };
 
 export default async function handler(
@@ -53,7 +59,10 @@ export default async function handler(
   }
 
   if (req.headers.origin !== getIssuer()) {
-    return reply(403, 'origin', { error: 'origin' });
+    return reply(403, 'origin', {
+      error: 'origin',
+      redirect: callbackRedirect({ error: 'invalid_request' }),
+    });
   }
 
   const state = typeof req.body?.state === 'string' ? req.body.state : '';

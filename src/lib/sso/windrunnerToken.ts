@@ -18,12 +18,9 @@ export const SSO_STATE_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 const DEFAULT_CALLBACK = 'https://windrunner.si/auth/keepsimple';
 
 // Providers whose sign-in proves the visitor controls the email address.
-const VERIFIED_EMAIL_PROVIDERS = new Set([
-  'google',
-  'magic-link',
-  'yandex',
-  'mailru',
-]);
+// Other providers can hand Strapi a placeholder or an unchecked address, so
+// they are reported unverified even when the address happens to be real.
+const VERIFIED_EMAIL_PROVIDERS = new Set(['google', 'magic-link']);
 
 export type SsoUser = {
   id: number | string;
@@ -106,9 +103,11 @@ export const signWindrunnerAssertion = (
   return `${signingInput}.${b64url(signature)}`;
 };
 
+// Parameters travel in the URL fragment: browsers never send it to a server,
+// so the assertion and the email inside it stay out of every access log.
 export const callbackRedirect = (params: Record<string, string>): string => {
   const url = getCallbackUrl();
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  url.hash = new URLSearchParams(params).toString();
   return url.toString();
 };
 
