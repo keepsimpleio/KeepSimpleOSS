@@ -19,6 +19,9 @@ import LogIn from '@components/LogIn';
 // a visitor who signs in by email still comes back to Windrunner.
 const RETURN_COOKIE_SECONDS = 30 * 60;
 
+// Used only when the server could not be reached to name the callback.
+const FALLBACK_CALLBACK = 'https://windrunner.si/auth/keepsimple';
+
 const rememberReturn = (path: string) => {
   document.cookie = `redirectAfterLogin=${encodeURIComponent(
     path,
@@ -39,10 +42,19 @@ const WindrunnerSso: FC = () => {
       setShowLogIn(true);
     };
 
+    const state = Array.isArray(router.query.state)
+      ? router.query.state[0]
+      : router.query.state;
+
     const leave = (url?: string) => {
       if (cancelled) return;
-      if (url) window.location.replace(url);
-      else router.back();
+      if (url) {
+        window.location.replace(url);
+        return;
+      }
+      const params = new URLSearchParams({ error: 'temporarily_unavailable' });
+      if (state) params.set('state', state);
+      window.location.replace(`${FALLBACK_CALLBACK}#${params}`);
     };
 
     const jwt = getAccessToken();
@@ -50,10 +62,6 @@ const WindrunnerSso: FC = () => {
       askForSignIn();
       return;
     }
-
-    const state = Array.isArray(router.query.state)
-      ? router.query.state[0]
-      : router.query.state;
 
     fetch('/api/sso/windrunner', {
       method: 'POST',
@@ -75,6 +83,12 @@ const WindrunnerSso: FC = () => {
             window.dispatchEvent(new Event('auth:expired'));
           }
           askForSignIn();
+          return;
+        }
+        if (getAccessToken() !== jwt) {
+          // The account changed in another tab while we waited: start over
+          // with the session the browser holds now.
+          if (!cancelled) window.location.reload();
           return;
         }
         leave(typeof body?.redirect === 'string' ? body.redirect : undefined);

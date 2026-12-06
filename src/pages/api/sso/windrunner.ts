@@ -2,7 +2,6 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 
 import {
   callbackRedirect,
-  getIssuer,
   getSigningKey,
   logSso,
   signWindrunnerAssertion,
@@ -21,8 +20,9 @@ const STRAPI_TIMEOUT_MS = 5000;
 
 class StrapiUnavailable extends Error {}
 
-// null = Strapi refused the session (401/403). Anything else that is not a
-// user throws StrapiUnavailable, so an outage never reads as a bad session.
+// null = Strapi refused the session (401). Anything else that is not a user,
+// a 403 from a proxy or access rule included, throws StrapiUnavailable, so an
+// outage never reads as a bad session and never signs anyone out.
 const fetchStrapiUser = async (jwt: string): Promise<SsoUser | null> => {
   const base = process.env.NEXT_PUBLIC_STRAPI;
   if (!base) throw new StrapiUnavailable('no strapi url');
@@ -30,11 +30,28 @@ const fetchStrapiUser = async (jwt: string): Promise<SsoUser | null> => {
     headers: { Authorization: `Bearer ${jwt}` },
     signal: AbortSignal.timeout(STRAPI_TIMEOUT_MS),
   });
-  if (response.status === 401 || response.status === 403) return null;
+  if (response.status === 401) return null;
   if (!response.ok) throw new StrapiUnavailable(String(response.status));
   const body = await response.json().catch(() => null);
   if (!body || body.id == null) throw new StrapiUnavailable('bad body');
   return body as SsoUser;
+};
+
+// Same-origin check against the host this request was served on, so it holds
+// on every environment whatever NEXTAUTH_URL says.
+const isSameOrigin = (req: NextApiRequest): boolean => {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  const forwarded = req.headers['x-forwarded-host'];
+  const host =
+    (Array.isArray(forwarded) ? forwarded[0] : forwarded)
+      ?.split(',')[0]
+      .trim() || req.headers.host;
+  try {
+    return Boolean(host) && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 };
 
 export default async function handler(
@@ -58,7 +75,7 @@ export default async function handler(
     return reply(405, 'method', { error: 'method' });
   }
 
-  if (req.headers.origin !== getIssuer()) {
+  if (!isSameOrigin(req)) {
     return reply(403, 'origin', {
       error: 'origin',
       redirect: callbackRedirect({ error: 'invalid_request' }),
