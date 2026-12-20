@@ -29,6 +29,7 @@ import Navbar from '@components/Navbar';
 import Link from '@components/NextLink';
 import ThemeToggle from '@components/ThemeToggle';
 import UserProfile from '@components/UserProfile';
+import WinterToggle from '@components/WinterToggle';
 
 import styles from './Header.module.scss';
 
@@ -205,6 +206,7 @@ const Header: FC = () => {
             handleClick={handleClick}
           />
           <div className={styles.actions}>
+            <WinterToggle className={styles.winterToggle} />
             <ThemeToggle />
             <div
               className={cn(styles.toggleLanguage, {

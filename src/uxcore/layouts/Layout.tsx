@@ -9,6 +9,8 @@ import { TRouter } from '@uxcore/local-types/global';
 import { useRouter } from 'next/router';
 import React, { useContext, useEffect, useState } from 'react';
 
+import Snowfall from '@components/Snowfall';
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -56,6 +58,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <Snowfall />
       <ToolHeader
         blockLanguageSwitcher={isUXCoreNested || isUXCGNested}
         openPersonaModal={setOpenPersonas}

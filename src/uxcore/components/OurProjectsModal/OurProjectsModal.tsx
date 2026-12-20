@@ -28,11 +28,18 @@ const OurProjectsModal: FC<OurProjectsModalProps> = ({
   const { locale } = router as TRouter;
   const { inDevTxt, doneTxt } = ourProjectsData[locale || 'en'];
 
-  const sortedProjects = [...(projects || [])].sort((a, b) => {
-    const aInDev = Boolean(a?.inDevelopment);
-    const bInDev = Boolean(b?.inDevelopment);
-    return aInDev === bInDev ? 0 : aInDev ? 1 : -1;
-  });
+  const sortedProjects = (projects || [])
+    .filter(project => !/^(ema|ема)$/i.test(project.name.trim()))
+    .map(project =>
+      /^(library|библиотека|Գրադարան)$/i.test(project.name.trim())
+        ? { ...project, inDevelopment: false, link: '/library/wolf' }
+        : project,
+    )
+    .sort((a, b) => {
+      const aInDev = Boolean(a?.inDevelopment);
+      const bInDev = Boolean(b?.inDevelopment);
+      return aInDev === bInDev ? 0 : aInDev ? 1 : -1;
+    });
 
   return (
     <Modal

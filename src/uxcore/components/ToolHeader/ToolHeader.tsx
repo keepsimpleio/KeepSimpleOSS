@@ -33,6 +33,8 @@ import React, {
   useState,
 } from 'react';
 
+import WinterToggle from '@components/WinterToggle';
+
 import { navItems } from './navItems';
 
 import styles from './ToolHeader.module.scss';
@@ -468,6 +470,7 @@ const ToolHeader: FC<TToolHeader> = ({
                 [styles.authorized]: !!accountData,
               })}
             >
+              <WinterToggle className={styles.themeToggle} />
               <button
                 type="button"
                 className={styles.themeToggle}

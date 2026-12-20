@@ -13,6 +13,7 @@ import Hero from '@components/longevity/Hero';
 import Loader from '@components/longevity/Loader';
 import MobileNavigation from '@components/longevity/MobileNavigation';
 import Navigation from '@components/longevity/Navigation';
+import Snowfall from '@components/Snowfall';
 
 import styles from './Layout.module.scss';
 
@@ -35,6 +36,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <Snowfall />
       <Header />
       {isLongevityProtocolPage && <Hero />}
       {isCookieStateLoaded && !cookieBoxIsSeen && (
