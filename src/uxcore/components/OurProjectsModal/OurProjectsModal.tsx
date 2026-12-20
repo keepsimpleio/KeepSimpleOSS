@@ -11,6 +11,8 @@ import { useRouter } from 'next/router';
 import React, { FC } from 'react';
 import { Tooltip as ReactTooltip } from 'react-tooltip';
 
+import { libraryPath } from '@lib/library/libraryPath';
+
 import type { OurProjectsModalProps } from './OurProjectsModal.types';
 
 import styles from './OurProjectsModal.module.scss';
@@ -28,11 +30,15 @@ const OurProjectsModal: FC<OurProjectsModalProps> = ({
   const { locale } = router as TRouter;
   const { inDevTxt, doneTxt } = ourProjectsData[locale || 'en'];
 
+  // The modal payload has no stable project key. Match the published names until the CMS supplies one.
   const sortedProjects = (projects || [])
-    .filter(project => !/^(ema|ема)$/i.test(project.name.trim()))
+    .filter(
+      project =>
+        project?.name?.trim() && !/^(ema|ема)$/i.test(project.name.trim()),
+    )
     .map(project =>
       /^(library|библиотека|Գրադարան)$/i.test(project.name.trim())
-        ? { ...project, inDevelopment: false, link: '/library/wolf' }
+        ? { ...project, inDevelopment: false, link: libraryPath('wolf') }
         : project,
     )
     .sort((a, b) => {
