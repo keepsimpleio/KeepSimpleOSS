@@ -17,7 +17,7 @@ import { Controller, useForm } from 'react-hook-form';
 import type { IUpdateLibraryPayload } from '@local-types/library/library';
 import type { IUpdateMeErrorBody } from '@local-types/library/user';
 
-import { libraryPath } from '@lib/library/libraryPath';
+import { isOnLibraryAddress, libraryPath } from '@lib/library/libraryPath';
 import { richTextLength, toEditorHtml } from '@lib/library/richText';
 
 import { createLibrary } from '@api/library/createLibrary';
@@ -226,12 +226,14 @@ export function EditLibraryModal(props: EditLibraryModalProps): JSX.Element {
     // rather than throwing). The rename is already saved, so if the page still
     // stands on the old address a full load of the new one brings the name
     // and the address back together; anywhere else the name can simply change.
-    const stillOnOldAddress =
-      onLibraryPage() &&
-      String(Router.query.username ?? '').toLowerCase() ===
-        currentUsername.toLowerCase();
-    if (stillOnOldAddress) {
-      window.location.assign(target);
+    // The address bar is the truth here: router state may already have moved
+    // on before the navigation failed.
+    if (isOnLibraryAddress(window.location.pathname, currentUsername)) {
+      const localePrefix =
+        router.locale && router.locale !== router.defaultLocale
+          ? `/${router.locale}`
+          : '';
+      window.location.assign(`${localePrefix}${target}`);
       return;
     }
     swap();

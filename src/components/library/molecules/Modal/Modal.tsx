@@ -38,6 +38,11 @@ export function Modal(props: ModalProps): JSX.Element {
   const titleId = useId();
 
   const [isClosing, setIsClosing] = useState(false);
+  // The close effect reads onClose through a ref so a parent re-render while
+  // a close is pending (a navigating close re-renders the shelf) cannot
+  // restart the effect and fire onClose a second time.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const layerId = useRef<symbol>(Symbol('modal'));
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -76,7 +81,7 @@ export function Modal(props: ModalProps): JSX.Element {
     // at once drew the dialog again for a beat before it went.
     let cancelled = false;
     const finish = () => {
-      const pending = onClose();
+      const pending = onCloseRef.current();
       if (pending && typeof pending.then === 'function') {
         const revert = () => {
           if (!cancelled) setIsClosing(false);
@@ -106,7 +111,7 @@ export function Modal(props: ModalProps): JSX.Element {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isClosing, onClose]);
+  }, [isClosing]);
 
   const handleBackdropPointerDown = (
     event: React.PointerEvent<HTMLDivElement>,
