@@ -38,6 +38,11 @@ export function Modal(props: ModalProps): JSX.Element {
   const titleId = useId();
 
   const [isClosing, setIsClosing] = useState(false);
+  // The close effect reads onClose through a ref so a parent re-render while
+  // a close is pending (a navigating close re-renders the shelf) cannot
+  // restart the effect and fire onClose a second time.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const layerId = useRef<symbol>(Symbol('modal'));
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -70,9 +75,20 @@ export function Modal(props: ModalProps): JSX.Element {
     // Fire the real close, then drop back to the open state. If onClose
     // unmounts us (the usual case) this re-render is discarded; if onClose was
     // a guarded no-op (e.g. a confirm dialog is open on top), we revert instead
-    // of getting stuck faded-out-but-mounted.
+    // of getting stuck faded-out-but-mounted. A close that navigates (the
+    // object overview leaves by URL) unmounts us only once the route settles,
+    // so it hands back its promise and we stay faded out until then: reverting
+    // at once drew the dialog again for a beat before it went.
+    let cancelled = false;
     const finish = () => {
-      onClose();
+      const pending = onCloseRef.current();
+      if (pending && typeof pending.then === 'function') {
+        const revert = () => {
+          if (!cancelled) setIsClosing(false);
+        };
+        pending.then(revert, revert);
+        return;
+      }
       setIsClosing(false);
     };
 
@@ -85,12 +101,17 @@ export function Modal(props: ModalProps): JSX.Element {
 
     if (prefersReducedMotion) {
       finish();
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     const timer = window.setTimeout(finish, CLOSE_ANIMATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [isClosing, onClose]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isClosing]);
 
   const handleBackdropPointerDown = (
     event: React.PointerEvent<HTMLDivElement>,

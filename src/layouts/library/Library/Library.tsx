@@ -172,6 +172,7 @@ function SortableShelf(props: {
 
 export function LibraryTemplate({
   libraryId,
+  pageLibraryId,
   hideSharePanel = false,
   initialLibrary = null,
 }: LibraryTemplateProps) {
@@ -244,14 +245,19 @@ export function LibraryTemplate({
     setIsOwner(isOwner);
   }, [isOwner, setIsOwner]);
 
+  // The library this page stands for. An owner's rename changes `libraryId`
+  // (the name in the address) but not this: same library, new name.
+  const pageKey = pageLibraryId ?? libraryId;
+
   // A new library is a clean slate: the search box, the share selection and
   // guest mode all belonged to the previous page, so none of it carries over.
+  // A rename is not a new library, so it keys off the page, not the name.
   useEffect(() => {
     setSearch('');
     setObjectNotice(null);
     clearSelection();
     setGuestMode(false);
-  }, [libraryId, clearSelection, setGuestMode]);
+  }, [pageKey, clearSelection, setGuestMode]);
 
   // Guest mode lets an owner preview their library exactly as a public visitor
   // sees it. Owner-only data logic (library bootstrap, create-permission gating)
@@ -352,13 +358,31 @@ export function LibraryTemplate({
   // (a sign-in, another library) is a real load again.
   const serverPainted = useRef(!!initialLibrary);
 
+  // A rename in place changes the name the library is read by, but not the
+  // library: the re-read is silent and goes by the id already on screen, so
+  // the shelves never leave and the old name is never looked up again.
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
+  const lastRead = useRef({ libraryId, pageKey });
+
   useEffect(() => {
-    void loadLibrary(serverPainted.current ? { silent: true } : undefined);
+    const renamedInPlace =
+      lastRead.current.pageKey === pageKey &&
+      lastRead.current.libraryId !== libraryId;
+    lastRead.current = { libraryId, pageKey };
+    const shownId = libraryRef.current?.id;
+    void loadLibrary(
+      renamedInPlace
+        ? { silent: true, libraryId: shownId ?? undefined }
+        : serverPainted.current
+          ? { silent: true }
+          : undefined,
+    );
     serverPainted.current = false;
     return () => {
       loadSequence.current += 1;
     };
-  }, [loadLibrary, token]);
+  }, [loadLibrary, token, libraryId, pageKey]);
 
   useEffect(() => {
     const onRefetch = (event: Event) => {
