@@ -1,50 +1,99 @@
 .container {
-  height: 50vh;
-  filter: drop-shadow(0 0 10px white);
-  position: absolute;
-  top: 20%;
-  
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 80;
+  contain: strict;
 }
 
-@function random_range($min, $max) {
-  $rand: random();
-  $random_range: $min + floor($rand * (($max - $min) + 1));
-  @return $random_range;
-}
-
-.snow {
-  $total: 200;
+.flake {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  background: white;
+  top: 0;
   border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 0 2px rgba(92, 86, 80, 0.65),
+    0 0 4px white;
+  animation:
+    fall linear infinite,
+    sway ease-in-out infinite alternate;
 
-  @for $i from 1 through $total {
-    $random-x: random(1000000) * 0.0001vw;
-    $random-offset: random_range(-100000, 100000) * 0.0001vw;
-    $random-x-end: $random-x + $random-offset;
-    $random-x-end-yoyo: $random-x + ($random-offset / 2);
-    $random-yoyo-time: random_range(30000, 80000) / 100000;
-    $random-yoyo-y: $random-yoyo-time * 50vh;
-    $random-scale: random(10000) * 0.0001;
-    $fall-duration: random_range(10, 30) * 1s;
-    $fall-delay: random(30) * -1s;
-
+  // Distribute the initial phases across the viewport without a warm-up.
+  @for $i from 1 through 48 {
     &:nth-child(#{$i}) {
-      opacity: random(10000) * 0.0001;
-      transform: translate($random-x, -10px) scale($random-scale);
-      animation: fall-#{$i} $fall-duration $fall-delay linear infinite;
+      $depth: ($i * 13) % 4;
+      $size: 2px + $depth * 1px;
+      width: $size;
+      height: $size;
+      left: (($i * 37) % 101) * 1%;
+      opacity: 0.38 + $depth * 0.13;
+      animation-duration:
+        27s - $depth * 4s + ($i % 5) * 1s,
+        4s + ($i % 4) * 1s;
+      animation-delay: -(($i * 29) % 71) * 1s;
+      --drift: #{(($i * 17) % 9 - 4) * 1vw};
     }
+  }
 
-    @keyframes fall-#{$i} {
-      #{percentage($random-yoyo-time)} {
-        transform: translate($random-x-end, $random-yoyo-y) scale($random-scale);
-      }
-
-      to {
-        transform: translate($random-x-end-yoyo, 50vh) scale($random-scale);
-      }
+  @media (max-width: 768px) {
+    &:nth-child(n + 23) {
+      display: none;
     }
+  }
+}
+
+@keyframes fall {
+  from {
+    transform: translateY(-2vh);
+  }
+  to {
+    transform: translateY(102vh);
+  }
+}
+
+@keyframes sway {
+  from {
+    translate: 0;
+  }
+  to {
+    translate: var(--drift);
+  }
+}
+
+.glint {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    white 8%,
+    rgba(200, 192, 181, 0.55),
+    transparent 70%
+  );
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: white;
+    clip-path: polygon(
+      50% 0,
+      57% 40%,
+      100% 50%,
+      57% 60%,
+      50% 100%,
+      43% 60%,
+      0 50%,
+      43% 40%
+    );
+  }
+
+  &::after {
+    transform: translate(45%, -35%) scale(0.4);
   }
 }
