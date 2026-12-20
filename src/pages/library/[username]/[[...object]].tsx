@@ -1,5 +1,6 @@
 import classNames from 'classnames';
 import type { GetServerSideProps, NextPage } from 'next';
+import { useRouter } from 'next/router';
 
 import { DEFAULT_SEO } from '@constants/library/seo.config';
 
@@ -61,11 +62,27 @@ const LibraryPage: NextPage<LibraryPageProps> = ({
   objectMeta,
   objectShelf,
 }) => {
+  const router = useRouter();
+  // An owner's rename moves the address shallowly: the server props still
+  // carry the old name and the library already on screen, so the page reads
+  // the name from the address and only the name moves. Everything else about
+  // the library stays as loaded.
+  const queryUsername = router.query.username;
+  const addressUsername =
+    (Array.isArray(queryUsername) ? queryUsername[0] : queryUsername) ||
+    username;
+  const renamedInPlace =
+    addressUsername.toLowerCase() !== username.toLowerCase();
+  const pageSeo =
+    renamedInPlace && seo.username
+      ? librarySeo(initialLibrary ?? undefined, addressUsername)
+      : seo;
+
   // At a book's address the page is that book: its own title, its own
   // description, its own cover and its own schema.org entry. Without this all
   // 165 addresses in a library answered with the library's, which reads as one
   // page repeated.
-  const meta = objectMeta ?? seo;
+  const meta = objectMeta ?? pageSeo;
   const pageTitle = meta.title;
 
   return (
@@ -105,13 +122,14 @@ const LibraryPage: NextPage<LibraryPageProps> = ({
                 {object && (
                   <ObjectArticle
                     object={object}
-                    username={seo.username ?? username}
-                    ownerName={seo.displayName}
+                    username={pageSeo.username ?? addressUsername}
+                    ownerName={pageSeo.displayName}
                     shelfName={objectShelf}
                   />
                 )}
                 <LibraryTemplate
-                  libraryId={username}
+                  libraryId={addressUsername}
+                  pageLibraryId={username}
                   initialLibrary={initialLibrary}
                 />
               </main>

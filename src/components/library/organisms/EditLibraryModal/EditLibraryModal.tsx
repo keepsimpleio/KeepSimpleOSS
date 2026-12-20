@@ -193,7 +193,7 @@ export function EditLibraryModal(props: EditLibraryModalProps): JSX.Element {
   };
 
   // The library's address is the owner's username. After a rename the page
-  // moves to the new address, and the account takes the new name in the same
+  // moves to the new address in place (shallow, nothing reloads), and the account takes the new name in the same
   // beat the page takes it: an empty library has no row yet, so the address
   // is the only thing proving it is mine, and a render where the name and the
   // address disagree read as "No such library".
@@ -215,7 +215,9 @@ export function EditLibraryModal(props: EditLibraryModalProps): JSX.Element {
     }
     router.events.on('beforeHistoryChange', swap);
     try {
-      await router.replace(target, undefined, { scroll: false });
+      // Shallow: same library, new name. The books, the scroll and the search
+      // stay on screen; the page reads the name off the address.
+      await router.replace(target, undefined, { scroll: false, shallow: true });
     } catch (error) {
       console.error('EditLibraryModal could not follow the rename:', error);
     } finally {

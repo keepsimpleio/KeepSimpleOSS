@@ -34,9 +34,17 @@ const clamp = (value: string, longest: number): string => {
   return `${(lastSpace > longest * 0.6 ? cut.slice(0, lastSpace) : cut).trim()}…`;
 };
 
-export function librarySeo(library?: StrapiLibraryEntry) {
+/**
+ * `ownerUsername` overrides the owner's name read from the library: after an
+ * owner renames in place, the page keeps the library it loaded and only the
+ * name moves, so the title follows the address without a new server read.
+ */
+export function librarySeo(
+  library?: StrapiLibraryEntry,
+  ownerUsername?: string,
+) {
   const attributes = library?.attributes;
-  const username = attributes?.user?.data?.attributes.username;
+  const username = ownerUsername ?? attributes?.user?.data?.attributes.username;
   const isWolf = username?.toLowerCase() === 'wolf';
   const displayName = isWolf ? 'Wolf Alexanyan' : username;
   const title = displayName
