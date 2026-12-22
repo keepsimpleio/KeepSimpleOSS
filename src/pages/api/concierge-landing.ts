@@ -7,6 +7,7 @@ import {
   formatPageIdentity,
   resolvePageIdentity,
 } from '../../lib/widget/pageIdentity';
+import { warmPage } from '../../lib/widget/retrieve';
 
 type LandingPayload = { text: string; suggestions: string[] };
 
@@ -268,6 +269,9 @@ export default async function handler(
   }
 
   const userLang = lang === 'ru' ? 'ru' : 'en';
+  /* The panel is open on this page; the next question may be about it. */
+  void warmPage(url, userLang);
+
   const isOrganic = mode === 'organic';
   const system = isOrganic
     ? userLang === 'ru'
