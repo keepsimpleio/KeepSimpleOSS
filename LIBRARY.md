@@ -39,7 +39,14 @@ Public links use `/library/<lowercase-username>` through `libraryPath`.
 Database library ids belong in CMS requests, never in generated navigation or
 copied links. Legacy numeric URLs redirect to the owner username while retaining
 object paths and query strings. Do not restore numeric links to work around a
-failed username lookup; fix the public lookup instead.
+failed username lookup; fix the public lookup instead. A username may be all
+digits, so a numeric address is looked up as a name before it is read as an id.
+
+An address with nothing public behind it (no such library, no such book, a book
+on a private shelf) is drawn as usual and answers 404 to a document request:
+its owner may still open it once signed in, and a search engine must not index
+it. Whether a book is missing for this viewer is decided only after the
+browser's own signed-in read, never on the shelves the server painted.
 
 ## Library access: who creates, who gets the AI, what an operator hides
 
@@ -156,6 +163,12 @@ underline that solidifies on hover and keyboard focus.
 - Scrollbar passport: 12px themed track, `--taupe` thumb on `--white-100`; its space is taken from bottom padding so books stay seated.
 - Stability passport: the header remains visible when folded; its action space is retained, notices are overlaid, and book dimensions stay fixed. Only an explicit fold changes the shelf height. Saved state is supplied with library data before the shelf mounts.
 
+## AI Shelf: a roll lands on the board as it stands
+
+A roll takes minutes and the owner goes on locking, unlocking and banning
+meanwhile. `landRoll` in `src/lib/library/aishelf/land.ts` places the fresh
+picks on the board read at that moment, never on the one the roll started from.
+
 ## AI Shelf account preference contract
 
 `library.aiShelfCollapsed`: boolean, default false, nullable legacy values read as false.
@@ -268,6 +281,8 @@ immediately. Only an explicit mode change changes shelf visibility and geometry.
 
 Description links inherit the surrounding font and color, with a dotted underline.
 Hover and keyboard focus use a solid underline. No geometry or motion changes.
+An address typed as plain text is a link in the dialog and on the book's own
+page alike; both read it through `src/lib/library/bareLinks.ts`.
 URLs keep their visible text and open in a new tab with noopener and noreferrer.
 
 ## Library mobile reading contract
@@ -542,12 +557,32 @@ the owner's own view arrives without the shelves blinking out.
 - A dialog cannot be server-rendered: `Modal` returns null where there is no
   document, and the browser opens it on arrival. Any new portal follows that
   rule or it takes the whole response down at an object's address.
-- `/library-sitemap.xml` lists every public library and every object on a
-  public shelf. Strapi's own sitemap plugin does not know these URLs: on
-  2026-09-10 not one of them was in it. `public/robots.txt` names both
+- `/library-sitemap.xml` lists the libraries offered to search and every object
+  on a public shelf of one. Strapi's own sitemap plugin does not know these
+  URLs: on 2026-09-10 not one of them was in it. `public/robots.txt` names both
   sitemaps, but the file served on keepsimple.io is not this one (it carries a
   line the repo never had), so a robots change reaches production only through
   The Order.
+
+## Which library search is offered, and who a library is credited to
+
+Authorized by Wolf on 2026-12-22: his library is the one offered to search.
+`src/lib/library/credit.ts` holds that list and nothing else decides it.
+
+- A library named there is listed in `/library-sitemap.xml` and its pages carry
+  `index, follow`. Every other library is left out of the sitemap and answers
+  `noindex, nofollow`, its shared selections included, through `SeoGenerator`'s `noIndex`, which changes the
+  robots line and no other tag: the page a reader opens from a shared link is
+  unchanged. Offering one more library to search is one entry in that file.
+- The gate reads the address, not the library the server managed to load. A
+  failed CMS read must never make a library indexable by accident.
+- The same file names the owner: `/library/wolf` is signed Wolf Alexanyan on
+  the page (the panel's Author line, the library card on `/library`, the line
+  above a book's note) and in the schema.org `author` and `creator`, which
+  carry the name and the library's own URL. The signature a reader sees and the
+  credit search records are one statement, never hidden text for crawlers.
+- `yarn check:library:seo` covers all of it: the list, the display names, the
+  Person entry and both robots lines.
 
 ### Library object article design passport
 

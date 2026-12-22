@@ -117,6 +117,12 @@ export const getServerSideProps: GetServerSideProps = async context => {
   const personaId = query.personaId as string;
   const userId = query.userId as string;
   const singlePersona = await getPersona(personaId, userId);
+  if (
+    singlePersona?.id !== personaId &&
+    !context.req.headers['x-nextjs-data']
+  ) {
+    context.res.statusCode = 404;
+  }
 
   const mainSeo = await getUXCPSeo();
 

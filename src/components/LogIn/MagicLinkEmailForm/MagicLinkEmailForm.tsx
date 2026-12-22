@@ -2,6 +2,8 @@ import cn from 'classnames';
 import { useRouter } from 'next/router';
 import { FC, FormEvent, useState } from 'react';
 
+import { getReturnAddress, setRedirectCookie } from '@lib/cookies';
+
 import { requestMagicLink } from '@api/auth';
 
 import auth from '@data/auth';
@@ -47,6 +49,7 @@ const MagicLinkEmailForm: FC<MagicLinkEmailFormProps> = ({
     const result = await requestMagicLink({ email: trimmed, locale });
 
     if (result.ok) {
+      setRedirectCookie(getReturnAddress());
       setStatus('sent');
       return;
     }

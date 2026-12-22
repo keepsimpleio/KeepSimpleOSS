@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import { signOut, useSession } from 'next-auth/react';
 import React, { FC, useContext } from 'react';
 
-import { setRedirectCookie } from '@lib/cookies';
+import { getReturnAddress, setRedirectCookie } from '@lib/cookies';
 
 import auth from '@data/auth';
 
@@ -58,8 +58,7 @@ const LogIn: FC<LogInProps> = ({ setShowLogIn }) => {
   };
 
   const handleProviderSignIn = async (provider: string) => {
-    const returnTo = router.asPath;
-    setRedirectCookie(returnTo);
+    setRedirectCookie(getReturnAddress());
 
     if (session && accountData === null) {
       await signOut({ redirect: false });

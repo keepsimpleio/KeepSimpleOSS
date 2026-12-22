@@ -11,6 +11,12 @@
  * on their own public page.
  */
 
+import {
+  BARE_ADDRESS,
+  descriptionLinkHref,
+  trimAddress,
+} from '@lib/library/bareLinks';
+
 // The note dialect, as `EDITOR_TAGS` in richText.ts has it, less the anchor,
 // which is rebuilt below with its address checked, and the break, which has no
 // closing half. Kept equal to that list so the dialog and this page never read
@@ -39,6 +45,31 @@ const escapeText = (value: string) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+
+const anchorTo = (href: string) =>
+  `<a href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">`;
+
+/** Text with the addresses typed into it made into links, as the dialog does. */
+const linkText = (value: string): string =>
+  value
+    // An escaped bracket, quote or space ends an address as a bare one does.
+    .split(/(&(?:lt|gt|quot|nbsp|#39|#160);)/i)
+    .map((part, index) => {
+      if (index % 2) return part;
+      let out = '';
+      let cursor = 0;
+      for (const match of Array.from(part.matchAll(BARE_ADDRESS))) {
+        const label = trimAddress(match[0].replace(/&amp;/gi, '&'));
+        const href = descriptionLinkHref(label);
+        if (!href) continue;
+        out += escapeText(part.slice(cursor, match.index));
+        out += `${anchorTo(href)}${escapeAttribute(label)}</a>`;
+        out += escapeText(match[0].replace(/&amp;/gi, '&').slice(label.length));
+        cursor = match.index + match[0].length;
+      }
+      return out + escapeText(part.slice(cursor));
+    })
+    .join('');
 
 /** Only a web address, and only one a browser would follow to another page. */
 const safeHref = (attributes: string): string | null => {
@@ -84,7 +115,9 @@ export function noteToSafeHtml(value?: string | null): string {
   const html = source.replace(
     TOKEN,
     (token, slash?: string, rawName?: string, attributes = '') => {
-      if (!rawName) return escapeText(token);
+      if (!rawName) {
+        return open.includes('a') ? escapeText(token) : linkText(token);
+      }
 
       const name = rawName.toLowerCase();
 
@@ -103,7 +136,7 @@ export function noteToSafeHtml(value?: string | null): string {
         if (!href) return '';
         const before = closeThrough('a');
         open.push('a');
-        return `${before}<a href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">`;
+        return `${before}${anchorTo(href)}`;
       }
 
       // Same for a paragraph: a new one ends the one before it.

@@ -1,16 +1,12 @@
+import Button from '@uxcore/components/Button';
+import Modal from '@uxcore/components/Modal';
+import congratulationsModal from '@uxcore/data/uxcat/congratulationsModal';
+import useMobile from '@uxcore/hooks/useMobile';
+import { TRouter } from '@uxcore/local-types/global';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
 import { FC } from 'react';
 import Confetti from 'react-confetti';
-
-import { TRouter } from '@uxcore/local-types/global';
-
-import useMobile from '@uxcore/hooks/useMobile';
-
-import congratulationsModal from '@uxcore/data/uxcat/congratulationsModal';
-
-import Button from '@uxcore/components/Button';
-import Modal from '@uxcore/components/Modal';
 
 import styles from './CongratsModal.module.scss';
 
@@ -31,7 +27,7 @@ const CongratsModal: FC<CongratsModalProps> = ({ closeModal, username }) => {
     downloadOption,
     showCertificate,
     hooray,
-  } = congratulationsModal[locale];
+  } = congratulationsModal[locale === 'ru' ? 'ru' : 'en'];
 
   const modalTitle = isMobile ? '' : title;
 

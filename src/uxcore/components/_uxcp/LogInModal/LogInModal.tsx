@@ -8,7 +8,7 @@ import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
 import MagicLinkEmailForm from '@uxcore/components/LogIn/MagicLinkEmailForm';
 import Modal from '@uxcore/components/Modal';
 import decisionTable from '@uxcore/data/decisionTable';
-import { setRedirectCookie } from '@uxcore/lib/cookies';
+import { getReturnAddress, setRedirectCookie } from '@uxcore/lib/cookies';
 import { handleMixpanelSignUp, trackLogInSource } from '@uxcore/lib/mixpanel';
 import { TRouter } from '@uxcore/local-types/global';
 import { useRouter } from 'next/router';
@@ -45,8 +45,7 @@ const LogInModal: FC<LoginModalProps> = ({ setShowModal, source }) => {
     provider: string,
     logInSource: string,
   ) => {
-    const returnTo = router.asPath;
-    setRedirectCookie(returnTo);
+    setRedirectCookie(getReturnAddress());
 
     if (session && accountData === null) {
       await signOut({ redirect: false });

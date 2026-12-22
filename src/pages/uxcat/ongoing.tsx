@@ -77,7 +77,13 @@ const Ongoing: FC<OngoingProps> = ({ configs, uxcatData }) => {
     const fetchUserData = async () => {
       if (accessToken) {
         try {
-          const userInfo = await getUserInfo();
+          // Read twice before giving up: without the account there is no telling
+          // whether a test is already running, so none may be started.
+          const userInfo = (await getUserInfo()) ?? (await getUserInfo());
+          if (!userInfo) {
+            router.replace('/uxcat');
+            return;
+          }
           setUserInfo(userInfo);
           const ongoingTest = userInfo?.ongoingTest;
           // When resuming, the server's isFinal flag is the source of truth:
@@ -103,6 +109,7 @@ const Ongoing: FC<OngoingProps> = ({ configs, uxcatData }) => {
           }
         } catch (error) {
           console.error('Failed to fetch user data:', error);
+          router.replace('/uxcat');
         }
       }
     };
@@ -119,22 +126,16 @@ const Ongoing: FC<OngoingProps> = ({ configs, uxcatData }) => {
       setPageLoading(true);
       router.push('/uxcat');
     }
-    if (test?.statusCode === 400) {
-      setPageLoading(true);
-      router.push('/uxcat');
-    }
   }, []);
 
   useEffect(() => {
-    if (userInfo) {
-      if (test?.statusCode !== 201) {
-        setPageLoading(false);
-      }
-      if (test?.statusCode === 400) {
-        setPageLoading(true);
-        router.push('/uxcat');
-      }
+    if (!userInfo || !test) return;
+    // Whatever came back without questions is a refusal, not a test.
+    if (!Array.isArray(test.questions)) {
+      router.replace('/uxcat');
+      return;
     }
+    setPageLoading(false);
   }, [test]);
 
   useEffect(() => {

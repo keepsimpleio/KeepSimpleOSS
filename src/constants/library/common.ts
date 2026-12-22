@@ -110,7 +110,7 @@ export const LIBRARY_FULL_MESSAGE =
 
 // Mirrors the single-shelf `name` constraint in the backend schema. Shared so
 // the create (AddShelfModal) and rename (Shelf) inputs stay in sync.
-export const SHELF_NAME_MAX_LENGTH = 100;
+export const SHELF_NAME_MAX_LENGTH = 50;
 
 // Mirrors the `description` cap in the CMS single-shelf schema: the hint a
 // shelf shows beside its name. Shared by the create and edit forms.

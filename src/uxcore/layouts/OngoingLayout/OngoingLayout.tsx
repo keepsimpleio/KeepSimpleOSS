@@ -9,6 +9,7 @@ import OngoingHeader from '@uxcore/components/OngoingHeader';
 import Toasts from '@uxcore/components/Toasts';
 import ongoingTestData from '@uxcore/data/uxcat/ongoingTest';
 import { mergeBiasesLocalization } from '@uxcore/lib/helpers';
+import { isKeyForAnotherControl } from '@uxcore/lib/keyTarget';
 import { StrapiBiasType } from '@uxcore/local-types/data';
 import { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
@@ -153,6 +154,8 @@ const OngoingLayout: FC<OngoingProps> = ({
     isNaN(remainingTime?.seconds);
 
   const handleAnswerSelection = (index: number) => {
+    // The answer on its way is the one being recorded.
+    if (isSubmittingRef.current) return;
     setSelectedAnswer(index);
     setDefaultDisabled(false);
   };
@@ -383,7 +386,7 @@ const OngoingLayout: FC<OngoingProps> = ({
     if (!delivered) {
       // Stay on the question and let the user retry.
       setSubmitError(true);
-      setDefaultDisabled(false);
+      setDefaultDisabled(selectedAnswer === null);
       return;
     }
 
@@ -406,6 +409,7 @@ const OngoingLayout: FC<OngoingProps> = ({
 
   useEffect(() => {
     const handleKeyPress = event => {
+      if (isKeyForAnotherControl(event)) return;
       // Mirror the Next button's disabled state, otherwise Enter submits
       // the same question twice before React clears the selection.
       if (
@@ -554,7 +558,7 @@ const OngoingLayout: FC<OngoingProps> = ({
           startTest.questions[currentQuestionIndex]?.answers.map(
             (answer, index) => {
               const prefix =
-                locale === 'en' ? prefixesEn[index] : prefixesRu[index];
+                locale === 'ru' ? prefixesRu[index] : prefixesEn[index];
               const totalItems =
                 startTest.questions[currentQuestionIndex]?.answers.length;
               return (

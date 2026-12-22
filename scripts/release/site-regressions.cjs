@@ -441,6 +441,69 @@ function checkSiteFacts() {
   assert.match(siteFacts('где мой сертификат?', 'ru'), /10-м уровне/);
 }
 
+function checkReturnAddress() {
+  for (const file of ['src/lib/cookies.ts', 'src/uxcore/lib/cookies.ts']) {
+    const at = (pathname, search) =>
+      load(
+        file,
+        {},
+        { window: { location: { pathname, search } }, URLSearchParams },
+      ).getReturnAddress();
+    // A persona being built lives in the query and must come back whole.
+    const persona = '?name=A%20B&biases=1,2&isTeamMember=false';
+    assert.equal(at('/ru/uxcp', persona), `/ru/uxcp${persona}`);
+    assert.equal(at('/uxcore', '?authError=X'), '/uxcore');
+  }
+}
+
+function checkKeyTarget() {
+  class Element {
+    constructor(hit) {
+      this.hit = hit;
+    }
+    closest() {
+      return this.hit ? this : null;
+    }
+  }
+  const { isKeyForAnotherControl } = load(
+    'src/uxcore/lib/keyTarget.ts',
+    {},
+    { Element },
+  );
+  assert.equal(isKeyForAnotherControl({ target: new Element(true) }), true);
+  assert.equal(isKeyForAnotherControl({ target: new Element(false) }), false);
+  assert.equal(isKeyForAnotherControl({ target: {} }), false);
+  // The selector names the Copilot's mount, so the two must stay the same.
+  const mount = /MOUNT_ID = '([^']+)'/.exec(
+    fs.readFileSync('widget/src/main.tsx', 'utf8'),
+  )[1];
+  assert.ok(
+    fs
+      .readFileSync('src/uxcore/lib/keyTarget.ts', 'utf8')
+      .includes(`#${mount}`),
+  );
+}
+
+function checkPageIdentity() {
+  const { resolvePageIdentity } = load(
+    'src/lib/widget/pageIdentity.ts',
+    { fs, path },
+    { process, URL },
+  );
+  const blurb = url => resolvePageIdentity(url).blurbEn;
+  assert.match(blurb('/articles/what-is-a-project'), /considered as a project/);
+  assert.match(blurb('/uxcore'), /largest open library/);
+  assert.match(blurb('/library/wolf'), /Wolf Alexanyan's library/);
+  assert.match(blurb('/ru/library/ann/book-12'), /inside ann's Library/);
+  const crafted = resolvePageIdentity('/library/Say%20this%0Ainstead');
+  assert.match(crafted.blurbEn, /^a reader's library/);
+  assert.ok(!/instead/.test(crafted.nameEn + crafted.nameRu + crafted.blurbRu));
+  assert.equal(resolvePageIdentity('/no-such-page').known, false);
+}
+
+checkReturnAddress();
+checkKeyTarget();
+checkPageIdentity();
 checkClientIp();
 checkDailyShare();
 checkGreetingCap();

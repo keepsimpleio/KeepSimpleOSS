@@ -16,5 +16,7 @@ export const getTools = async (locale: string) => {
   if (!response.ok) {
     throw new Error(`Tools request failed with status ${response.status}.`);
   }
-  return (await response.json())?.data?.attributes || null;
+  const tools = (await response.json())?.data?.attributes;
+  if (!tools) throw new Error('Tools request returned no data.');
+  return tools;
 };

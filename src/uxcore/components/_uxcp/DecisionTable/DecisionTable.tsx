@@ -17,6 +17,7 @@ import Tooltip from '@uxcore/components/Tooltip';
 import decisionTable from '@uxcore/data/decisionTable';
 import placeholderText from '@uxcore/data/decisionTable/placeholder';
 import useMobile from '@uxcore/hooks/useMobile';
+import { readRowDraft, RowDraft } from '@uxcore/lib/rowDraft';
 import { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
 import html2canvas from 'html2canvas';
@@ -34,8 +35,6 @@ import React, {
 
 import styles from './DecisionTable.module.scss';
 
-type LoadFromLocalFunction = (key: string) => string | null;
-
 type DecisionTableProps = {
   selectedBiasList: {
     title: string;
@@ -51,13 +50,11 @@ type DecisionTableProps = {
   selectedReason?: string;
   selectedMethod?: string;
   removableBiasId?: number;
-  firstSaveClick?: boolean;
   maxPersonaQuantity?: number;
   selectedInstruction?: string;
   saveDecisionTableData?: () => void;
   setSelectedBiasesDetails?: any;
   overwriteDecisionTableData?: () => void;
-  setFirstSaveClick?: (firstSaveClick: boolean) => void;
   setSelectedMethod?: (method: string) => void;
   setSelectedInstruction?: (instruction: string) => void;
   setSelectedReason?: (reason: string) => void;
@@ -71,12 +68,9 @@ type DecisionTableProps = {
   ) => Promise<void>;
   isMatchedPersonaName?: boolean;
   setPersonaExistWarning?: (personaExistWarning: boolean) => void;
-  loadFromLocal?: LoadFromLocalFunction;
-  temporarySavedData?: boolean;
   setIsChangesUnsaved?: (isChangesUnsaved: string) => void;
   setShow?: any;
   show?: boolean;
-  isGoogleRefferer?: boolean;
 };
 
 const DecisionTable: FC<DecisionTableProps> = ({
@@ -95,21 +89,15 @@ const DecisionTable: FC<DecisionTableProps> = ({
   maxPersonaQuantity,
   setBiasWillBeRemoved,
   overwriteDecisionTableData,
-  setFirstSaveClick,
   setIsChangesUnsaved,
-  firstSaveClick,
-  temporarySavedData,
-  loadFromLocal,
   setOpenPersonas,
   handleLoginToEditClick,
   isMatchedPersonaName,
   setPersonaExistWarning,
   setShow,
   show,
-  isGoogleRefferer,
 }) => {
   const [selectedId, setSelectedId] = useState(0);
-  const [tempSelectedId, setTempSelectedId] = useState(0);
   const [selectedBias, setSelectedBias] = useState('');
   const [error, setError] = useState(errorMessage);
   const [selectedDescription, setSelectedDescription] = useState('');
@@ -196,12 +184,6 @@ const DecisionTable: FC<DecisionTableProps> = ({
       setMaximumReached(true);
     } else {
       saveDecisionTableData();
-      setTimeout(() => {
-        setFirstSaveClick(false);
-      }, 2000);
-      if (firstSaveClick) {
-        overwriteDecisionTableData();
-      }
     }
   };
 
@@ -212,7 +194,24 @@ const DecisionTable: FC<DecisionTableProps> = ({
     },
   );
 
-  const showModal = !!isGoogleRefferer ? tempSelectedId : selectedId;
+  const draftToOffer = useRef<RowDraft | null>(null);
+
+  // A row opens with the text its visitor typed before signing in, if any.
+  const openRow = (row: DecisionTableProps['selectedBiasList'][number]) => {
+    const kept = readRowDraft();
+    const draft = kept?.biasId === row.id ? kept : null;
+    setSelectedId(row.id);
+    setSelectedBias(row.title);
+    setSelectedDescription(row.descriptionOfBias);
+    setSelectedReason(draft?.reason || row.reason);
+    setSelectedMethod(draft?.method || row.method);
+    setSelectedInstruction(draft?.instruction || row.instruction);
+    setShow(true);
+  };
+
+  useEffect(() => {
+    draftToOffer.current = readRowDraft();
+  }, []);
 
   useEffect(() => {
     if (visibleRows?.length === 0 && currentPage > 1) {
@@ -235,17 +234,15 @@ const DecisionTable: FC<DecisionTableProps> = ({
   }, [removableBiasId, selectedBiasList]);
 
   useEffect(() => {
-    const savedID = loadFromLocal('savedIDNumber');
-
-    if (!!savedID && visibleRows) {
-      const matchingRow = selectedBiasList.find(
-        row => row.id === Number(savedID),
-      );
-      setTempSelectedId(savedID ? Number(savedID) : 0);
-      setSelectedBias(matchingRow?.title);
-      setShow(true);
-    }
-  }, [selectedId, selectedBiasList]);
+    // Offered once, on the way back from the sign-in. After that the row
+    // opens on a click like any other.
+    const row = selectedBiasList.find(
+      ({ id }) => id === draftToOffer.current?.biasId,
+    );
+    if (!row) return;
+    draftToOffer.current = null;
+    openRow(row);
+  }, [selectedBiasList]);
 
   useEffect(() => {
     setLoading(true);
@@ -260,9 +257,7 @@ const DecisionTable: FC<DecisionTableProps> = ({
   }, []);
 
   useEffect(() => {
-    if (errorMessage.length) {
-      setError(errorMessage);
-    }
+    setError(errorMessage);
   }, [locale, errorMessage]);
 
   return (
@@ -330,19 +325,12 @@ const DecisionTable: FC<DecisionTableProps> = ({
               <tbody>
                 {!!visibleRows &&
                   visibleRows.map((val, key) => {
-                    const descriptionOfBias = val.descriptionOfBias;
                     return (
                       <Fragment key={key}>
                         <tr
                           onClick={() => {
                             if (visibleRows.length !== 0) {
-                              setSelectedId(val.id);
-                              setShow(true);
-                              setSelectedBias(val.title);
-                              setSelectedDescription(descriptionOfBias);
-                              setSelectedReason(val?.reason);
-                              setSelectedMethod(val?.method);
-                              setSelectedInstruction(val?.instruction);
+                              openRow(val);
                             }
                           }}
                         >
@@ -505,14 +493,14 @@ const DecisionTable: FC<DecisionTableProps> = ({
             {error && <span className={styles.errorMessage}>{error}</span>}
           </div>
           <Fragment>
-            {show && showModal && (
+            {show && selectedId > 0 && (
               <DecisionTableModal
                 loggedIn={!!accountData}
                 show={show}
                 setShow={setShow}
-                key={showModal}
+                key={selectedId}
                 updateBias={updateBias}
-                id={showModal}
+                id={selectedId}
                 reason={selectedReason}
                 setSelectedReason={setSelectedReason}
                 method={selectedMethod}
@@ -521,10 +509,7 @@ const DecisionTable: FC<DecisionTableProps> = ({
                 descriptionOfBias={selectedDescription}
                 placeHolderText={placeHolderTxt}
                 handleLoginToEditClick={handleLoginToEditClick}
-                loadFromLocal={loadFromLocal}
-                temporarySavedData={temporarySavedData}
                 setIsChangesUnsaved={setIsChangesUnsaved}
-                isGoogleRefferer={isGoogleRefferer}
               />
             )}
           </Fragment>

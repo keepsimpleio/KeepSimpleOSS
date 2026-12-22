@@ -153,7 +153,7 @@ const Navbar: FC<NavbarProps> = ({ handleToggleSidebar, handleClick }) => {
           onClick={e => {
             e.preventDefault();
             if (isSmallScreen) handleToggleSidebar();
-            handleClick(e, 'contributors');
+            handleClick(e, '/contributors');
           }}
           className={styles.contributors}
         >

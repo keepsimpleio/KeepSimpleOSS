@@ -28,7 +28,9 @@ export const getUXCatSubmitTest = async (
       throw new Error('Failed to submit test');
     }
 
-    return response.json();
+    // The answer is recorded once the service says so; an unreadable body only
+    // loses the achievement notice.
+    return await response.json().catch(() => ({}));
   } catch (error) {
     console.error('Error submitting test:', error);
     return null;

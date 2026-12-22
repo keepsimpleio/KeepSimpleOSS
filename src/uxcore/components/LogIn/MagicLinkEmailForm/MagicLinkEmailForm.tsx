@@ -1,10 +1,9 @@
+import { requestMagicLink } from '@uxcore/api/auth';
+import auth from '@uxcore/data/auth';
+import { getReturnAddress, setRedirectCookie } from '@uxcore/lib/cookies';
 import cn from 'classnames';
 import { useRouter } from 'next/router';
 import { FC, FormEvent, useState } from 'react';
-
-import { requestMagicLink } from '@uxcore/api/auth';
-
-import auth from '@uxcore/data/auth';
 
 import styles from './MagicLinkEmailForm.module.scss';
 
@@ -48,6 +47,7 @@ const MagicLinkEmailForm: FC<MagicLinkEmailFormProps> = ({
     const result = await requestMagicLink({ email: trimmed, locale });
 
     if (result.ok) {
+      setRedirectCookie(getReturnAddress());
       setStatus('sent');
       return;
     }

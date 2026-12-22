@@ -328,15 +328,21 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
     import('../../lib/mixpanel').then(({ default: mixpanel }) => {
       mixpanel.identify(accountData.id);
 
-      const isNewUser =
-        new Date(accountData.createdAt) >= new Date('2025-06-01');
+      const createdAt = new Date(accountData.createdAt);
 
-      if (isNewUser) {
-        mixpanel.track('New User', {
-          id: accountData.id,
-          username: accountData.username,
-          createdAt: accountData.createdAt,
-        });
+      if (createdAt >= new Date('2025-06-01')) {
+        // Counted once, on the day the account was made. It used to go out on
+        // every page load of every account since June 2025.
+        const countedKey = `newUserCounted:${accountData.id}`;
+        const isToday = Date.now() - createdAt.getTime() < 24 * 60 * 60 * 1000;
+        if (isToday && !localStorage.getItem(countedKey)) {
+          localStorage.setItem(countedKey, '1');
+          mixpanel.track('New User', {
+            id: accountData.id,
+            username: accountData.username,
+            createdAt: accountData.createdAt,
+          });
+        }
 
         mixpanel.people.set({
           $name: accountData.username,

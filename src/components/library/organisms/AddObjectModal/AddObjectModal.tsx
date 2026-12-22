@@ -25,7 +25,6 @@ import { COVER_MAX_BYTES } from '@constants/library/cover';
 
 import type { IAutofillSuggestion } from '@local-types/library/autofill';
 import type { IObject } from '@local-types/library/object';
-import type { IShelf } from '@local-types/library/shelf';
 
 import { notesLabel } from '@lib/library/notesLabel';
 import { isLibraryFullError, isShelfFullError } from '@lib/library/shelfFull';
@@ -37,7 +36,6 @@ import { searchBookSuggestions } from '@api/library/autofill/searchBookSuggestio
 import { createObject } from '@api/library/object/createObject';
 import { reorderObjects } from '@api/library/object/reorderObjects';
 import { updateObject } from '@api/library/object/updateObject';
-import { getShelvesList } from '@api/library/shelf/getShelvesList';
 import { uploadFile } from '@api/library/upload/uploadFile';
 
 import { ArrowIcon, SearchIcon } from '@icons/library/svg';
@@ -172,7 +170,7 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
   const editing = !isCreate && !!object;
   const shelfLocked = defaultShelfId != null && !editing;
   const { accountData } = useAuth();
-  const { currentOwner } = useGlobalState();
+  const { currentOwner, currentShelves } = useGlobalState();
   const { libraryTags, refreshLibraryTags } = useDashboard();
   // The editor only opens on the owner's own library, so the owner published by
   // LibraryTemplate and the signed-in account are the same person; the account
@@ -202,7 +200,12 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
   const [coverNotice, setCoverNotice] = useState<string | null>(null);
 
   const [selectedTags, setSelectedTags] = useState<TagOption[]>([]);
-  const [shelves, setShelves] = useState<IShelf[]>([]);
+  // The shelves of the library on screen. The CMS list also answers with other
+  // people's public shelves.
+  const shelves = useMemo(
+    () => currentShelves.filter(s => s.attributes.type === objectType),
+    [currentShelves, objectType],
+  );
   const [selectedShelfId, setSelectedShelfId] = useState<string | undefined>(
     shelfLocked ? String(defaultShelfId) : undefined,
   );
@@ -456,18 +459,6 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
       })),
     );
   }, [editing, object]);
-
-  useEffect(() => {
-    if (!config.hasShelf) return;
-    let cancelled = false;
-    getShelvesList(objectType).then(res => {
-      if (cancelled) return;
-      setShelves(res?.data ?? []);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [config.hasShelf, objectType]);
 
   useEffect(() => {
     if (!editing) return;
