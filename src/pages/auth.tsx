@@ -69,7 +69,6 @@ const Auth: FC = () => {
           // Tear down the next-auth session so the user can retry cleanly,
           // then bounce them back with an error code the LogIn modal renders.
           await signOut({ redirect: false });
-          localStorage.removeItem('provider');
           const returnTo = getRedirectCookie() || '/';
           deleteRedirectCookie();
           const separator = returnTo.includes('?') ? '&' : '?';
@@ -85,14 +84,6 @@ const Auth: FC = () => {
       }
     }
   };
-
-  useEffect(() => {
-    const provider = router.query.provider as string;
-
-    if (provider) {
-      localStorage.setItem('provider', provider);
-    }
-  }, [router.query.provider]);
 
   // This page exists only to bounce through the provider, so the cover stays up
   // for every state it can be in — including `unauthenticated`, which fires

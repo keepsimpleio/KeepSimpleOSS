@@ -3,7 +3,7 @@ import { signOut, useSession } from 'next-auth/react';
 import { FC, useContext, useEffect, useRef, useState } from 'react';
 
 import { deleteRedirectCookie, getRedirectCookie } from '@lib/cookies';
-import { endSession, forgetSession } from '@lib/session/client';
+import { endSession } from '@lib/session/client';
 
 import { consumeMagicLink, enterAccount } from '@api/auth';
 
@@ -56,6 +56,9 @@ const MagicLinkConsumePage: FC = () => {
     });
 
     const run = async () => {
+      const hadSession =
+        session.status === 'authenticated' ||
+        !!localStorage.getItem('accessToken');
       const result = await consumeMagicLink(tokenStr);
 
       // strict mode is off in this project; narrow via `'code' in result`
@@ -82,16 +85,11 @@ const MagicLinkConsumePage: FC = () => {
 
       // Only a link that worked replaces the account already signed in: a used
       // or expired one must leave the visitor as they were.
-      const hadSession =
-        session.status === 'authenticated' ||
-        !!localStorage.getItem('accessToken');
       const data = result.data;
-      const isSignedIn = 'session' in data && !!data.session;
       if (hadSession) {
         await signOut({ redirect: false });
-        // A finished sign-in has already put the new account in the cookie.
-        if (isSignedIn) forgetSession();
-        else await endSession();
+        // A finished sign-in has already taken the old account's place.
+        if (!('session' in data)) await endSession();
       }
 
       if ('requiresProfile' in data && data.requiresProfile) {

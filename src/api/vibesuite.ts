@@ -11,8 +11,12 @@ export const getVibesuite = async (locale: string) => {
     .catch(() => null);
 };
 
-export const updateLearnedSkills = async (learnedSkills: string[]) => {
-  const token: string = localStorage?.getItem('accessToken');
+/** `token` is the session the list was read with: a list opened on one
+ * account must not be saved over another's. */
+export const updateLearnedSkills = async (
+  learnedSkills: string[],
+  token: string | null,
+) => {
   if (!token) return;
 
   const url = accountUrl(

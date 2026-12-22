@@ -51,7 +51,6 @@ const LogInModal: FC<LoginModalProps> = ({ setShowModal, source }) => {
       await signOut({ redirect: false });
 
       localStorage.removeItem('accessToken');
-      localStorage.removeItem('provider');
       sessionStorage.clear();
 
       router.replace(`/auth?provider=${provider}`);

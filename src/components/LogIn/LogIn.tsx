@@ -64,7 +64,6 @@ const LogIn: FC<LogInProps> = ({ setShowLogIn }) => {
       await signOut({ redirect: false });
 
       localStorage.removeItem('accessToken');
-      localStorage.removeItem('provider');
       sessionStorage.clear();
       document.cookie =
         'next-auth.session-token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';

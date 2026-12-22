@@ -69,7 +69,11 @@ export default function MapClient({
   const searchRowRef = useRef<HTMLDivElement>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
+  const savedWith = useRef<string | null>(null);
   useEffect(() => {
+    savedWith.current = accountData
+      ? localStorage.getItem('accessToken')
+      : null;
     const learned: string[] = Array.isArray(accountData?.learnedSkills)
       ? accountData.learnedSkills
       : [];
@@ -168,7 +172,7 @@ export default function MapClient({
 
       // Fire-and-forget: send updated state to backend
       const learnedSkills = Object.keys(next).filter(id => next[id]?.completed);
-      updateLearnedSkills(learnedSkills).catch(() => {});
+      updateLearnedSkills(learnedSkills, savedWith.current).catch(() => {});
 
       return next;
     });

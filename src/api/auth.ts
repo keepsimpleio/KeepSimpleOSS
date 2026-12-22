@@ -1,11 +1,6 @@
 import { signOut } from 'next-auth/react';
 
-import {
-  accountUrl,
-  changeSession,
-  endSession,
-  storeSession,
-} from '@lib/session/client';
+import { accountUrl, endSession, requestSession } from '@lib/session/client';
 
 type MagicLinkLocale = 'en' | 'ru' | 'hy';
 
@@ -27,15 +22,14 @@ export const logout = async (): Promise<void> => {
   }
 };
 
-// Shared by the provider and magic-link flows, so that both leave the page in
-// the same state once an account is signed in.
+// Shared by the provider and magic-link flows. The session itself is kept by
+// requestSession; this tells the page who has signed in.
 export const enterAccount = (
   session: string,
   user: any,
   setAccountData: (value: any) => void,
   setToken: (value: any) => void,
 ): void => {
-  storeSession(session);
   setAccountData(user);
   setToken(session);
 };
@@ -57,10 +51,7 @@ export const authenticate = async (
   setToken: (value: any) => void,
 ): Promise<AuthenticateResult> => {
   try {
-    const response = await changeSession(() =>
-      fetch('/api/session/provider', { method: 'POST' }),
-    );
-    const body = await response.json().catch(() => null);
+    const { response, body } = await requestSession('/api/session/provider');
     if (response.ok && body?.session && body?.user) {
       enterAccount(body.session, body.user, setAccountData, setToken);
       return { ok: true };
@@ -79,21 +70,17 @@ export const authenticate = async (
 const magicLinkUrl = (path: string) =>
   `${process.env.NEXT_PUBLIC_STRAPI}/api/auth/magic-link/${path}`;
 
-const parseError = async (
+const errorOf = (
   response: Response,
-): Promise<{ code: string; status: number; message?: string }> => {
-  let body: any = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-  return {
-    code: body?.error?.code || body?.code || 'UNKNOWN_ERROR',
-    status: response.status,
-    message: body?.error?.message || body?.message,
-  };
-};
+  body: any,
+): { code: string; status: number; message?: string } => ({
+  code: body?.error?.code || body?.code || 'UNKNOWN_ERROR',
+  status: response.status,
+  message: body?.error?.message || body?.message,
+});
+
+const parseError = async (response: Response) =>
+  errorOf(response, await response.json().catch(() => null));
 
 export const requestMagicLink = async ({
   email,
@@ -121,18 +108,13 @@ export const consumeMagicLink = async (
   token: string,
 ): Promise<MagicLinkResult<MagicLinkConsumeData>> => {
   try {
-    const response = await changeSession(() =>
-      fetch('/api/session/magic-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ step: 'consume', token }),
-      }),
-    );
-    if (!response.ok) {
-      return { ok: false, ...(await parseError(response)) };
-    }
-    const data = await response.json();
-    return { ok: true, data };
+    const { response, body } = await requestSession('/api/session/magic-link', {
+      step: 'consume',
+      token,
+    });
+    return response.ok
+      ? { ok: true, data: body }
+      : { ok: false, ...errorOf(response, body) };
   } catch (e: any) {
     return { ok: false, code: 'NETWORK_ERROR', status: 0, message: e?.message };
   }
@@ -148,23 +130,15 @@ export const completeMagicLinkRegistration = async ({
   surname: string;
 }): Promise<MagicLinkResult<{ session: string; user: any }>> => {
   try {
-    const response = await changeSession(() =>
-      fetch('/api/session/magic-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          step: 'complete-registration',
-          registrationToken,
-          name,
-          surname,
-        }),
-      }),
-    );
-    if (!response.ok) {
-      return { ok: false, ...(await parseError(response)) };
-    }
-    const data = await response.json();
-    return { ok: true, data };
+    const { response, body } = await requestSession('/api/session/magic-link', {
+      step: 'complete-registration',
+      registrationToken,
+      name,
+      surname,
+    });
+    return response.ok
+      ? { ok: true, data: body }
+      : { ok: false, ...errorOf(response, body) };
   } catch (e: any) {
     return { ok: false, code: 'NETWORK_ERROR', status: 0, message: e?.message };
   }

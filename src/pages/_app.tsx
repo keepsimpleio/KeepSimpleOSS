@@ -13,7 +13,7 @@ import useMobile from '@hooks/useMobile';
 import { useIsWidthLessThan } from '@hooks/useScreenSize';
 import useSpinner from '@hooks/useSpinner';
 
-import { adoptSession } from '@lib/session/client';
+import { settleSession } from '@lib/session/client';
 
 import { getMyInfo } from '@api/strapi';
 
@@ -71,7 +71,7 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
 
   useEffect(() => {
     const getData = async () => {
-      await adoptSession();
+      await settleSession();
       const hasAccessToken = !!localStorage.getItem('accessToken');
       if (!session?.user && !hasAccessToken) return;
       try {

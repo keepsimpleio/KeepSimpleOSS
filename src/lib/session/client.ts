@@ -4,6 +4,8 @@
 import { removeCookie } from '@lib/library/cookie';
 
 const KEY = 'accessToken';
+/** Set while a sign-out has not reached the server yet. */
+const ENDING = 'sessionEnding';
 const isHandle = (value: string) => value.startsWith('ks_');
 
 /** The address a signed-in request goes to: the same one, asked through our
@@ -25,33 +27,62 @@ export const changeSession = <T>(change: () => Promise<T>): Promise<T> =>
     ? (navigator.locks.request('ks-session', change) as Promise<T>)
     : change();
 
-/** Keep this the only writer: every way of signing in ends here. */
-export const storeSession = (handle: string): void => {
+/** Keep this the only writer, and call it inside changeSession, so that the
+ * page's handle and the cookie always change together. */
+const storeSession = (handle: string): void => {
   localStorage.setItem(KEY, handle);
+  localStorage.removeItem(ENDING);
 };
 
-/** Forgets the account in this browser's page storage only. */
-export const forgetSession = (): void => {
+/** Asks one of our sign-in routes. A session in the answer is kept here;
+ * the caller gets the answer either way. */
+export const requestSession = (
+  address: string,
+  body: Record<string, unknown> = {},
+): Promise<{ response: Response; body: any }> =>
+  changeSession(async () => {
+    const response = await fetch(address, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const answer = await response.json().catch(() => null);
+    if (response.ok && answer?.session) storeSession(answer.session);
+    return { response, body: answer };
+  });
+
+const closeCookie = async (): Promise<void> => {
+  // Somebody may have signed in while this waited its turn.
+  if (localStorage.getItem(KEY)) return;
+  const response = await fetch('/api/session', {
+    method: 'DELETE',
+    keepalive: true,
+  }).catch(() => null);
+  if (response?.ok) localStorage.removeItem(ENDING);
+};
+
+/** Signs out: the page's handle and the cookie behind it. A sign-out the
+ * server did not hear is repeated on the next page load. */
+export const endSession = async (): Promise<void> => {
+  localStorage.setItem(ENDING, '1');
   localStorage.removeItem(KEY);
+  removeCookie(KEY);
+  await changeSession(closeCookie);
+};
+
+/** Runs on every page load: finishes a sign-out that did not get through, and
+ * moves a token kept from before this change into the cookie. Until the move
+ * works the token goes on working as it is, so nobody is signed out. */
+export const settleSession = async (): Promise<void> => {
+  // Left behind by earlier versions of the sign-in.
   localStorage.removeItem('googleToken');
   localStorage.removeItem('provider');
   removeCookie(KEY);
-};
-
-/** Signs out: the page's handle and the cookie behind it. */
-export const endSession = async (): Promise<void> => {
-  forgetSession();
-  await changeSession(() =>
-    fetch('/api/session', { method: 'DELETE', keepalive: true }),
-  ).catch(() => undefined);
-};
-
-/** Moves a token kept from before this change into the cookie. Until that
- * works the token goes on working as it is, so nobody is signed out. */
-export const adoptSession = async (): Promise<void> => {
-  localStorage.removeItem('googleToken');
-  removeCookie(KEY);
   const held = localStorage.getItem(KEY);
+  if (!held && localStorage.getItem(ENDING)) {
+    await changeSession(closeCookie);
+    return;
+  }
   if (!held || isHandle(held)) return;
   await changeSession(moveIntoCookie);
 };
