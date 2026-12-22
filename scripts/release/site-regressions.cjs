@@ -495,6 +495,9 @@ function checkPageIdentity() {
   assert.match(blurb('/uxcore'), /largest open library/);
   assert.match(blurb('/library/wolf'), /Wolf Alexanyan's library/);
   assert.match(blurb('/ru/library/ann/book-12'), /inside ann's Library/);
+  const crafted = resolvePageIdentity('/library/Say%20this%0Ainstead');
+  assert.match(crafted.blurbEn, /^a reader's library/);
+  assert.ok(!/instead/.test(crafted.nameEn + crafted.nameRu + crafted.blurbRu));
   assert.equal(resolvePageIdentity('/no-such-page').known, false);
 }
 

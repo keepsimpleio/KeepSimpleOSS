@@ -507,14 +507,19 @@ export function resolvePageIdentity(input?: string | null): PageIdentity {
     } catch {
       /* a broken escape stays as typed */
     }
-    if (owner === 'wolf') owner = 'Wolf Alexanyan';
+    /* The name is text from the address bar and lands in the prompt, so only
+       the shape of a username passes. */
+    const isName = /^[\p{L}\p{N}._-]{1,30}$/u.test(owner);
+    const ownerRu =
+      owner === 'wolf' ? 'Wolf Alexanyan' : isName ? owner : 'читателя';
+    owner = owner === 'wolf' ? 'Wolf Alexanyan' : isName ? owner : 'a reader';
     const isShared = second === 'share';
     const isEntry = !!second && !isShared;
     return {
       canonicalPath,
       locale,
       nameEn: `${owner}'s Library`,
-      nameRu: `библиотека ${owner}`,
+      nameRu: `библиотека ${ownerRu}`,
       project: 'keepsimple',
       kind: 'project-sub',
       blurbEn: isEntry
@@ -523,10 +528,10 @@ export function resolvePageIdentity(input?: string | null): PageIdentity {
           ? `A selection ${owner} shared from their Library on KeepSimple.`
           : `${owner}'s library on KeepSimple: what they read, watched and listened to, with their own notes.`,
       blurbRu: isEntry
-        ? `Одна книга, видео или запись в библиотеке ${owner}, с личной заметкой и оценкой. Какая именно, НЕИЗВЕСТНО; называйте «эта запись».`
+        ? `Одна книга, видео или запись в библиотеке ${ownerRu}, с личной заметкой и оценкой. Какая именно, НЕИЗВЕСТНО; называйте «эта запись».`
         : isShared
-          ? `Подборка из библиотеки ${owner} на KeepSimple.`
-          : `Библиотека ${owner} на KeepSimple: книги, видео и записи с личными заметками.`,
+          ? `Подборка из библиотеки ${ownerRu} на KeepSimple.`
+          : `Библиотека ${ownerRu} на KeepSimple: книги, видео и записи с личными заметками.`,
       known: true,
     };
   }
