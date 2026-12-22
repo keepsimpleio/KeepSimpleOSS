@@ -60,3 +60,13 @@
     color: #7fb3d5;
   }
 }
+
+.SubmitError {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #d32f2f;
+}
+
+:global(body.darkTheme) .SubmitError {
+  color: #f5c2c7;
+}

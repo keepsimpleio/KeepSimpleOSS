@@ -14,6 +14,7 @@ const ru = {
   emailError: `Не верный почтовый адрес`,
   cancelButtonLabel: `Отмена`,
   submitButtonLabel: `Отправить`,
+  submitError: 'Что-то пошло не так. Попробуйте ещё раз.',
 };
 
 export default ru;

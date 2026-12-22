@@ -35,9 +35,16 @@ export const getArticles = async (locale: TLocales) => {
 &populate[coverImage]=*
 &populate[footerImage]=*
 &populate[OGTags][populate]=ogImage&pagination[pageSize]=50`;
-  const articles: TArticle[] = await fetch(articleUrl)
-    .then(resp => resp.json())
-    .then(json => json?.data || []);
+  const response = await fetch(articleUrl);
+  // A refused read must throw: read as "no articles" it turned a live article
+  // into a 404 on the next page refresh. Thrown, the last good page stays.
+  if (!response.ok) {
+    throw new Error(`Articles request failed with status ${response.status}.`);
+  }
+  const articles: TArticle[] = (await response.json())?.data;
+  if (!Array.isArray(articles)) {
+    throw new Error('Articles request returned no list.');
+  }
 
   return articles;
 };

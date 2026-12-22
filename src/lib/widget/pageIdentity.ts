@@ -110,9 +110,35 @@ const EXACT_DEFS: Array<[string, ExactEntry]> = [
       project: 'keepsimple',
       kind: 'project-home',
       blurbEn:
-        'Orbital map of the AI products, agents, and sibling projects in the keepsimple ecosystem. Hash-routed sections (Environment, Security, etc.).',
+        'A map of how the founder, Wolf, runs a team of AI agents through his own Terminal: one task travels from his message to the result, and every tile is a feature along that path. Next to the map are two reading pages, the Thesis and the 16-level Ladder.',
       blurbRu:
-        'Орбитальная карта AI-продуктов, агентов и соседних проектов экосистемы keepsimple. Интерактивные разделы по якорю.',
+        'Карта того, как основатель, Вольф, работает с командой ИИ-агентов через собственный Терминал: одна задача проходит путь от его сообщения до результата, и каждая плитка это функция на этом пути. Рядом с картой две страницы для чтения: Тезис и Лестница из 16 уровней.',
+    },
+  ],
+  [
+    '/ai-atlas/ladder',
+    {
+      nameEn: 'AI Atlas: the Ladder',
+      nameRu: 'AI Atlas: Лестница',
+      project: 'keepsimple',
+      kind: 'project-sub',
+      blurbEn:
+        'The Ladder: 16 levels, numbered 0 to 15, from chatting with a model to running a system of agents. Each level names the wrong perspective, the right one, the skill and the tools.',
+      blurbRu:
+        'Лестница: 16 уровней с номерами от 0 до 15, от чата с моделью до системы агентов. На каждом уровне: как ты думал, как на самом деле, навык и инструменты.',
+    },
+  ],
+  [
+    '/ai-atlas/thesis',
+    {
+      nameEn: 'AI Atlas: the Thesis',
+      nameRu: 'AI Atlas: Тезис',
+      project: 'keepsimple',
+      kind: 'project-sub',
+      blurbEn:
+        'The Thesis: why the edge now belongs to people who solve the hardest problems solo with AI agents.',
+      blurbRu:
+        'Тезис: почему преимущество теперь у тех, кто в одиночку решает самые сложные задачи с ИИ-агентами.',
     },
   ],
   [

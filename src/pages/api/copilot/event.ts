@@ -1,5 +1,6 @@
 /* Widget-side event endpoint for non-Q&A signals: clears, card
-   clicks, nav, page_view, dwell, outbound clicks, explicit auth pings.
+   clicks, nav, page_view, dwell, outbound clicks, panel opens, answers the
+   widget gives by itself, explicit auth pings.
    The visitor's Q&A turns are logged server-side from inside
    /api/concierge after the response is built — this endpoint covers
    everything that doesn't pass through there. All work is fire-and-
@@ -128,7 +129,9 @@ export default async function handler(
     case 'page_view':
     case 'dwell':
     case 'tab_close':
-    case 'outbound_click': {
+    case 'outbound_click':
+    case 'panel_open':
+    case 'canned_answer': {
       logTurn({
         sid,
         threadId,

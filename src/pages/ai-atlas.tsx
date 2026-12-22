@@ -1370,7 +1370,12 @@ export function AiAtlasApp({
      entity — protects against typo'd or stale share links. */
   useEffect(() => {
     if (!data || !focusedNode) return;
-    if (!data.dossiers || !data.dossiers[focusedNode]) setFocusedNode(null);
+    if (data.dossiers?.[focusedNode]) return;
+    /* The address is read in lower case, some ids are not: "ring:devEnv". */
+    const id = Object.keys(data.dossiers || {}).find(
+      key => key.toLowerCase() === focusedNode.toLowerCase(),
+    );
+    setFocusedNode(id ?? null);
   }, [data, focusedNode]);
 
   /* state → hash (silent, no history clutter) */

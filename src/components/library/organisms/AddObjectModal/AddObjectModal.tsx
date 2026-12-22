@@ -94,7 +94,9 @@ function buildDefaults(
     sourceUrl: a.sourceUrl ?? '',
     source: a.source ?? '',
     duration: a.duration ?? undefined,
-    publicationDate: a.publicationDate ? new Date(a.publicationDate) : null,
+    publicationDate: a.publicationDate
+      ? parsePublicationDate(a.publicationDate)
+      : null,
     coverImage: null,
   };
   return populated as unknown as AddObjectFormData;
@@ -605,14 +607,16 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
       let resultObject: IObject;
 
       if (editing && object) {
+        // A field left out means "no change", so an emptied one goes as null.
         const payload = {
           title: data.title,
-          author: data.author || undefined,
-          description: data.description || undefined,
+          author: data.author || null,
+          description: data.description || null,
           sourceUrl: 'sourceUrl' in data ? data.sourceUrl : undefined,
           source: 'source' in data ? data.source || undefined : undefined,
           duration: 'duration' in data ? data.duration : undefined,
-          publicationDate,
+          publicationDate:
+            objectType === 'book' ? (publicationDate ?? null) : undefined,
           tags,
           shelf,
           ...(coverImageId !== undefined ? { coverImage: coverImageId } : {}),

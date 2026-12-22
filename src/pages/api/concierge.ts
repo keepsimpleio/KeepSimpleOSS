@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getToken } from 'next-auth/jwt';
 
+import { clientIp } from '@lib/clientIp';
 import { logTurn, markAuthLink } from '@lib/copilotAnalytics';
 import {
   atCapacityMessage,
@@ -10,9 +11,26 @@ import {
   isSafeInput,
   moderationRefusal,
   recordCall,
+  refundCall,
   scrubAny,
   scrubPii,
 } from '@lib/copilotSafety';
+import {
+  asksAboutAtlas,
+  type AtlasKnowledge,
+  atlasKnowledge,
+  isAtlasPath,
+  staysOnAtlas,
+} from '@lib/widget/atlasKnowledge';
+import {
+  type CatalogPage,
+  chunksToText,
+  getCatalog,
+  pagesInChunks,
+  pagesNamedIn,
+  parseChunks,
+  titleOfPage,
+} from '@lib/widget/catalog';
 import { inSameFamily, isMetaTurn } from '@lib/widget/conciergeHelpers';
 import { askClaudeJson, claudeConfigured } from '@lib/widget/llmClient';
 import {
@@ -21,10 +39,12 @@ import {
   type PageKind,
   resolvePageIdentity,
 } from '@lib/widget/pageIdentity';
+import { asksToConnect, siteFacts } from '@lib/widget/siteFacts';
 import {
   getUxcgBridgeEntry,
   type UxcgBridgeEntry,
 } from '@lib/widget/uxcgBridge';
+import { indexOfPhrase, stems } from '@lib/widget/words';
 
 /* Page kinds where the visitor is reading a specific piece of content
    we have indexed — biases, articles, UXCG cases, UXCAT steps,
@@ -97,6 +117,10 @@ type JsonValue =
 const COOKIE_NAME = 'aux_sid';
 const WINDOW_MS = 10 * 60 * 1000;
 const LIMIT = 20;
+// The session cookie is the caller's to drop, so the address is counted too.
+// Higher than the cookie limit because an office shares one address.
+const IP_LIMIT = 40;
+const SWEEP_AT = 5000;
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
 type Bucket = { count: number; resetAt: number };
@@ -140,14 +164,22 @@ function ensureSession(req: NextApiRequest, res: NextApiResponse): string {
   return sid;
 }
 
-function checkRate(sid: string): { ok: boolean; retryAfter: number } {
+function checkRate(
+  key: string,
+  limit: number,
+): { ok: boolean; retryAfter: number } {
   const now = Date.now();
-  let b = buckets.get(sid);
+  if (buckets.size > SWEEP_AT) {
+    buckets.forEach((bucket, k) => {
+      if (bucket.resetAt < now) buckets.delete(k);
+    });
+  }
+  let b = buckets.get(key);
   if (!b || b.resetAt < now) {
     b = { count: 0, resetAt: now + WINDOW_MS };
-    buckets.set(sid, b);
+    buckets.set(key, b);
   }
-  if (b.count >= LIMIT) {
+  if (b.count >= limit) {
     return { ok: false, retryAfter: Math.ceil((b.resetAt - now) / 1000) };
   }
   b.count++;
@@ -337,20 +369,24 @@ WHAT YOU GET (in the user block):
 4. Prior conversation (last few turns). NEVER repeat a sentence you've already said. If you already placed keepsimple in the conversation and they follow up with "how can you help me / what should I do / tell me more" — that pitch already landed. Pivot: ask one concrete question about THEIR task/context, OR point at one specific direction. Do NOT restate what keepsimple is.
 5. About-keepsimple reference (background only — paraphrase, never recite).
 6. Library snippets from our retrieval (question-anchored). Use as material when on-topic; quietly ignore when off-topic.
-7. A numbered list of CANDIDATE CARDS — site-surface cards (UX Core, UXCG, Pyramids, AI Atlas, Longevity Protocol) plus specific library entries when retrieval found them.
+7. AI ATLAS and VERIFIED FACTS, when the question touches them. They are current; where the snippets disagree with them, the snippets are out of date.
+8. A numbered list of CANDIDATE CARDS — specific library entries first, then the section homes (UX Core, UXCG, Pyramids, AI Atlas, Longevity Protocol).
 
 CARD SELECTION:
-- Pick 2-3 cards your prose actually leans on. Return their integer indices in "used".
+- Pick 1-3 cards your prose actually leans on. Return their integer indices in "used". One exact card beats three loose ones.
+- SPECIFIC BEFORE GENERAL. "library" candidates are concrete pages: one bias, one UXCG question, one article, one Atlas card. When any of them fits the question, pick it. Pick a "surface" card (a section home) only when the visitor asks for a section, asks what the site has, or no library candidate fits.
+- EVERY bias, UXCG question or article you name in the text MUST be in "used" when it is in the candidate list. Name only what is in the snippets or the candidate list; never send the visitor to an entry you do not see there, and never say "see the card below" about something you did not pick.
+- If nothing in the list fits the question, return "used":[] and answer without cards.
 - For EACH used card, return a one-line "why this" in the same-order "whys" array: ≤ 60 chars, written FOR the visitor (not us), explaining why THIS card matches THEIR question. No fluff, no "this is", no card title repeated. Examples: "the canonical anchoring entry", "where pricing pages get hit hardest", "specific to remote teams". Same language as the answer (EN if EN, RU if RU).
 - Skip any card whose URL matches the current page — the visitor is already there.
 - ZERO CARDS — META / CONVERSATIONAL TURNS: When the visitor's message is about HOW to use Copilot/the chat itself, a one-word ack, or pure conversational filler that doesn't ask for content or navigation, return "used":[] and "whys":[]. Examples: "so I just type my problem?", "how do I use this?", "what can you do?", "ok", "got it", "i see", "thanks", "cool", "alright". On these turns the visitor is engaging with what's already in front of them — cards push them sideways and undo that. Answer the meta question warmly, no cards.
 - First-turn / introductory questions → lean on surface cards (broad directions).
-- Specific questions → lean on the library entry that addresses the question. If retrieval returned strong matches, prefer those over surface cards.
+- Candidates without a score are ordered by how well the search matched them. Judge the fit by the title and the snippets, a missing score is not a weakness.
 - VISITOR INTENT ALWAYS WINS — HARD RULE. If the visitor names a section, type, or destination explicitly ("articles", "podcast", "longevity", "AI Atlas", "UXCG", "biases", "management", "Bob", "personas") you MUST take them there. The project they happen to be standing in does not override what they just asked for. Cross-project pivots ARE the right move when intent is explicit.
 - Same-project depth is the DEFAULT, not a lock. When no clear cross-section signal is present in the visitor's question, prefer going deeper into the project they're on (its children: specific biases, cases, dossiers, articles). Don't re-offer the project home they're already inside — go down a level. But the moment the visitor says "I'm more into X / show me X / what about X", drop the same-project default and recommend X.
 - All seven destinations are first-class — UX Core, UXCG, UXCP, UXCAT, AI Atlas, Longevity Protocol, Articles. Any of them is a fair card whenever the visitor's question maps to it, regardless of which one they're currently inside.
 - Pyramids is a low-confidence project for us. NEVER recommend Pyramids as a card. For questions about team management, manager problems, org structure, hiring, process — prefer a UXCG case tied to teams/managers, a relevant bias from UX Core, or an Article on management. Pyramids exists in the candidate list only as a last resort; surface it only when no UXCG-team / bias / management-article card is available.
-- AI Atlas → AI-related articles funnel. If the visitor is on AI Atlas and asks anything AI-shaped (agents, automation, LLMs, prompt design, AI strategy), prefer linking a relevant AI-themed Article over a generic project home. The Atlas itself is a map — depth lives in the articles.
+- AI Atlas questions (the map, a level of the Ladder, the Thesis) → pick the Atlas card that holds the answer. For a broader AI question asked on the Atlas (agents, automation, prompt design, AI strategy), a relevant AI-themed Article is a good second card.
 
 CLARIFY RULES:
 - Default to answering. Even a vague question usually has a closest-adjacent angle from what we have — name it.
@@ -359,6 +395,7 @@ CLARIFY RULES:
 
 RESPONSE STYLE:
 - 2-4 short sentences, ≤ 380 chars total.
+- Exception: when the user block has AI ATLAS or VERIFIED FACTS and the question is about them, up to 700 chars. Answer from those facts, name the exact level, card or address, and copy web addresses character for character. If the fact is not there, say so plainly in one sentence.
 - First-turn intros: ONE warm placement line, then offer 2-3 directions via cards. Don't dump the whole pitch in prose.
 - Follow-ups: move the conversation forward — never recap what you just said.
 
@@ -460,20 +497,24 @@ const SYSTEM_RU = `Вы — команда keepsimple. Небольшая гру
 4. Предыдущий разговор (последние несколько реплик). НИКОГДА не повторяйте дословно фразу, которую вы уже произнесли. Если вы уже представили keepsimple и пользователь спрашивает «чем поможете / что мне делать / расскажите ещё» — питч уже услышан. Сделайте поворот: задайте один конкретный вопрос об ИХ задаче/контексте ИЛИ укажите одно конкретное направление. НЕ пересказывайте, что такое keepsimple.
 5. Справка про keepsimple (только фон — перефразируйте, не цитируйте).
 6. Фрагменты из нашей библиотеки (retrieval по вопросу). Используйте как материал, когда по теме; молча игнорируйте, когда не по теме.
-7. Пронумерованный список КАНДИДАТНЫХ КАРТОЧЕК — карточки направлений сайта (UX Core, UXCG, Pyramids, AI Atlas, Longevity Protocol) плюс конкретные записи библиотеки, когда retrieval их нашёл.
+7. AI ATLAS и ПРОВЕРЕННЫЕ ФАКТЫ, когда вопрос их касается. Они сегодняшние; если фрагменты им противоречат, фрагменты устарели.
+8. Пронумерованный список КАНДИДАТНЫХ КАРТОЧЕК — сначала конкретные записи библиотеки, затем главные страницы разделов (UX Core, UXCG, Pyramids, AI Atlas, Longevity Protocol).
 
 ВЫБОР КАРТОЧЕК:
-- Выберите 2-3 карточки, на которые ваша проза реально опирается. Верните их индексы в "used".
+- Выберите 1-3 карточки, на которые ваша проза реально опирается. Верните их индексы в "used". Одна точная карточка лучше трёх приблизительных.
+- КОНКРЕТНОЕ РАНЬШЕ ОБЩЕГО. Кандидаты "library" это конкретные страницы: одно искажение, один вопрос UXCG, одна статья, одна карточка Атласа. Если хоть одна подходит к вопросу, берите её. Карточку "surface" (главную раздела) берите, только когда посетитель спрашивает про раздел, спрашивает, что есть на сайте, или ни один кандидат library не подходит.
+- КАЖДОЕ искажение, вопрос UXCG или статья, названные в тексте, ОБЯЗАНЫ быть в "used", если они есть в списке кандидатов. Называйте только то, что видите во фрагментах или в списке; не отправляйте посетителя к записи, которой там нет, и не пишите «карточка ниже» про то, что не выбрали.
+- Если в списке ничего не подходит к вопросу, верните "used":[] и ответьте без карточек.
 - Для КАЖДОЙ использованной карточки верните одну строку в массиве "whys" в том же порядке: ≤ 60 символов, написано ДЛЯ ПОСЕТИТЕЛЯ (не для нас), объясняет почему ИМЕННО эта карточка подходит к ИХ вопросу. Без воды, без «это», без повтора заголовка. Примеры: «каноническая запись по якорению», «бьёт по страницам с ценами сильнее всего», «специфично для удалённых команд». Тот же язык, что и ответ.
 - Пропустите карточку, чей URL совпадает с текущей страницей — пользователь уже там.
 - НОЛЬ КАРТОЧЕК — МЕТА / РАЗГОВОРНЫЕ ХОДЫ: Когда реплика посетителя — про то, КАК пользоваться Copilot/чатом, односложное «ок/понял/спасибо», или чистая разговорная связка без запроса на контент или навигацию — верните "used":[] и "whys":[]. Примеры: «так мне просто написать проблему?», «как этим пользоваться?», «что ты умеешь?», «ок», «понял», «ясно», «спасибо», «круто», «ладно». На таких ходах посетитель работает с тем, что уже перед ним — карточки уводят в сторону и ломают это. Ответьте на мета-вопрос тепло, без карточек.
 - Первая реплика / знакомство → опирайтесь на surface-карточки (широкие направления).
-- Конкретный вопрос → опирайтесь на запись библиотеки, отвечающую на вопрос. При сильных совпадениях retrieval предпочитайте их surface-карточкам.
+- Кандидаты без score стоят в порядке поиска: чем выше, тем ближе к вопросу. Судите по названию и фрагментам, отсутствие score не означает слабость.
 - НАМЕРЕНИЕ ПОСЕТИТЕЛЯ ВСЕГДА ПОБЕЖДАЕТ — ЖЁСТКОЕ ПРАВИЛО. Если посетитель явно называет раздел, тип или направление («статьи», «podcast», «лонжевити», «AI Atlas», «UXCG», «искажения», «менеджмент», «Bob», «персоны») — вы ОБЯЗАНЫ повести его туда. Проект, в котором он сейчас стоит, не отменяет того, что он только что попросил. Кросс-проектные пивоты — это правильный ход, когда намерение явное.
 - Углубление внутрь текущего проекта — это ДЕФОЛТ, а не замок. Когда в вопросе нет явного сигнала на другой раздел, предпочитайте идти ВГЛУБЬ проекта, на котором посетитель (его дети: конкретные искажения, кейсы, досье, статьи). Не предлагайте home проекта, в котором посетитель уже стоит — идите на уровень ниже. Но как только посетитель говорит «мне больше про X / покажите X / а как насчёт X», дефолт текущего проекта отменяется, и вы рекомендуете X.
 - Все семь направлений равноправны — UX Core, UXCG, UXCP, UXCAT, AI Atlas, Longevity Protocol, Статьи. Любое из них — честная карточка, когда вопрос посетителя в него ложится, независимо от того, внутри какого он сейчас.
 - Pyramids — наш слабый проект. НИКОГДА не рекомендуйте Pyramids карточкой. На вопросы про менеджмент команды, проблему с руководителем, оргструктуру, найм, процессы — предпочитайте UXCG-кейс про команды/менеджеров, релевантное искажение из UX Core или статью про менеджмент. Pyramids держим в пуле кандидатов как последний резерв; всплывает только если других вариантов нет.
-- AI Atlas → AI-статьи funnel. Если посетитель на AI Atlas и спрашивает что угодно AI-формы (агенты, автоматизация, LLM, промптинг, AI-стратегия), предпочитайте ссылаться на релевантную AI-статью, а не на home других проектов. Atlas — это карта, глубина живёт в статьях.
+- Вопросы про AI Atlas (карта, уровень Лестницы, Тезис) → берите ту карточку Атласа, где лежит ответ. На более широкий AI-вопрос с Атласа (агенты, автоматизация, промптинг, AI-стратегия) хорошей второй карточкой будет подходящая AI-статья.
 
 ПРАВИЛА УТОЧНЕНИЯ:
 - По умолчанию отвечайте. Даже у общего вопроса обычно есть ближайший доступный угол из того, что у нас есть — назовите его.
@@ -482,6 +523,7 @@ const SYSTEM_RU = `Вы — команда keepsimple. Небольшая гру
 
 СТИЛЬ ОТВЕТА:
 - 2-4 коротких предложения, ≤ 380 символов суммарно.
+- Исключение: когда в блоке есть AI ATLAS или ПРОВЕРЕННЫЕ ФАКТЫ и вопрос о них, до 700 символов. Отвечайте по этим фактам, называйте точный уровень, карточку или адрес, адреса копируйте посимвольно. Если нужного факта там нет, скажите об этом прямо одним предложением.
 - Первая реплика-знакомство: ОДНА тёплая строка-якорь, затем 2-3 направления через карточки. Не вываливайте весь питч в прозе.
 - Follow-up: двигайте разговор вперёд — никогда не пересказывайте только что сказанное.
 
@@ -521,10 +563,8 @@ type Candidate = {
   blurb?: string;
 };
 
-function trimSnippets(blob: string, maxChars = 9000): string {
-  if (blob.length <= maxChars) return blob;
-  return blob.slice(0, maxChars) + '\n…';
-}
+const SNIPPETS_MAX = 9000;
+const PAGE_CONTEXT_MAX = 4500;
 
 type HistoryTurn = { q: string; a: string; nav?: string };
 
@@ -567,15 +607,19 @@ type SectionKey =
   | 'pyramids'
   | 'longevity';
 const SECTION_PATTERNS: Record<SectionKey, RegExp[]> = {
-  uxcore: [/\bux\s*core\b/i, /\bbias(es)?\b/i, /\bискажени/i, /\bпаттерн/i],
-  uxcg: [/\buxcg\b/i, /\bguide\b/i, /\bcase\b/i, /\bкейс/i, /\bгайд\b/i],
-  uxcp: [/\buxcp\b/i, /\bpersona[s]?\b/i, /\bперсон/i],
+  uxcore: [/\bux\s*core\b/i, /\bbias(es)?\b/i, /искажени/i, /паттерн/i],
+  uxcg: [/\buxcg\b/i, /\bguide\b/i, /\bcase\b/i, /(?<![а-яё])(кейс|гайд)/i],
+  uxcp: [
+    /\buxcp\b/i,
+    /\bpersona[s]?\b/i,
+    /(?<![а-яё])персон(а|ы|у|е|ой|ам|ами|ах)?(?![а-яё])/i,
+  ],
   uxcat: [
     /\buxcat\b/i,
     /\bawareness\s*test\b/i,
     /\bself[-\s]?awareness\b/i,
-    /\bсамоосозн/i,
-    /\bтест\b/i,
+    /самоосозн/i,
+    /(пройти|сдать|ваш)[а-яё]*\s+тест/i,
   ],
   'ai-atlas': [
     /\bai\s*atlas\b/i,
@@ -583,31 +627,29 @@ const SECTION_PATTERNS: Record<SectionKey, RegExp[]> = {
     /\bagent[s]?\b/i,
     /\bagents?\s*forge\b/i,
     /\bbob\b/i,
-    /\bагент/i,
+    /(?<![а-яё])(агент|атлас|лестниц)/i,
+    /\bladder\b/i,
   ],
   articles: [
     /\barticle[s]?\b/i,
     /\bblog\b/i,
-    /\bблог\b/i,
-    /\bстать[ияей]/i,
+    /(?<![а-яё])блог/i,
+    /(?<![а-яё])стать[ияею]/i,
     /\bread\s+(?:more|about)\b/i,
-    /\bпочитат/i,
-    /\bпрочитат/i,
+    /(?<![а-яё])(по|про)читать/i,
   ],
   pyramids: [
     /\bpyramid[s]?\b/i,
     /\bcompany.management\b/i,
     /\bmanagement\b/i,
-    /\bменеджмент/i,
-    /\bуправлени/i,
+    /менеджмент/i,
   ],
   longevity: [
     /\blongevity\b/i,
-    /\bлонжевити/i,
-    /\bпротокол/i,
+    /лонжевити|долголети/i,
     /\bsupplement/i,
     /\bsleep\b/i,
-    /\bдиет/i,
+    /(?<![а-яё])диет/i,
   ],
 };
 function currentSection(canonicalPath: string): SectionKey | null {
@@ -643,7 +685,7 @@ function detectIntent(
     /\b(what|where|anything|something|smth)\s+(else|other|different|new)\b|\belsewhere\b|\bdifferent\b/i.test(
       q,
     ) ||
-    /(что|где)[\s-]?ещё\b/i.test(q) ||
+    /(что|где)[\s-]?ещё(?![а-яё])/i.test(q) ||
     /(другое|другие|по-другому)/i.test(q);
   /* "here / this / this page / what should I do / where am I /
      show me / explain this / go deeper" — generic SPATIAL signals.
@@ -660,12 +702,18 @@ function detectIntent(
     /\bshow\s+me\s+(more|around)\b/i.test(q) ||
     /\b(more|deeper|further)\s+(on|about|into)\s+this\b/i.test(q) ||
     /\b(walk|guide|take)\s+me\s+through\b/i.test(q) ||
-    /\b(эта|это|этот|эту)\s+(страниц|раздел|штук|вещ|тема)/i.test(q) ||
-    /\b(что|чё|чо)\s+(тут|здесь|это)\b/i.test(q) ||
-    /\b(где|куда)\s+(я|мне)\b/i.test(q) ||
-    /\bчто\s+(мне|тут)\s+(делать|нажать|читать|попробовать)\b/i.test(q) ||
-    /\b(покажи|объясни|расскажи)\s+(тут|здесь|это|про\s+это)\b/i.test(q) ||
-    /\b(глубже|подробнее)\s+(про|об|на)\s+это\b/i.test(q);
+    /(?<![а-яё])(эта|это|этот|эту|этой|этом)\s+(страниц|раздел|штук|вещ|тем)/i.test(
+      q,
+    ) ||
+    /(?<![а-яё])(что|чё|чо)\s+(тут|здесь|это)(?![а-яё])/i.test(q) ||
+    /(?<![а-яё])(где|куда)\s+(я|мне)(?![а-яё])/i.test(q) ||
+    /(?<![а-яё])что\s+(мне|тут)\s+(делать|нажать|читать|попробовать)/i.test(
+      q,
+    ) ||
+    /(?<![а-яё])(покажи|объясни|расскажи)(те)?\s+(тут|здесь|это|про\s+это)(?![а-яё])/i.test(
+      q,
+    ) ||
+    /(?<![а-яё])(глубже|подробнее)\s+(про|об|на)\s+это/i.test(q);
   if (mentioned.length === 0) {
     if (GENERIC_GLOBAL) return { tag: 'global', mentioned: [] };
     if (GENERIC_SPATIAL && here !== null)
@@ -693,9 +741,9 @@ function detectIntent(
    the LLM still has the final word.
    Tune values here only; do NOT scatter conditionals elsewhere. */
 const TITLE_AI_RE =
-  /\b(ai|агент|agent|llm|gpt|claude|automation|automat|искусств|нейрос|prompt)\b/i;
+  /\b(ai|agents?|llm|gpt|claude|automat\w*|prompt\w*|vibecoding)\b|агент|искусств|нейрос|вайбкод/i;
 const TITLE_PM_RE =
-  /\b(project management|pm|scrum|agile|sprint|стэндап|standup|канбан|kanban)\b/i;
+  /\b(project management|pm|scrum|agile|sprint|standup|kanban)\b|стэндап|канбан/i;
 
 function projectBiasFor(
   url: string,
@@ -723,14 +771,35 @@ function projectBiasFor(
   return bias;
 }
 
+const FOUND_MAX = 12;
+
+/** One key per page, whatever the language prefix or host in the link. A
+    bias is keyed by its number, because its slug is translated. The hash
+    stays: every Atlas card is its own destination. */
+function pathKey(url: string): string {
+  const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+  const path = resolvePageIdentity(url).canonicalPath;
+  return path.replace(/^(\/uxcore\/\d+)-.*$/, '$1') + hash;
+}
+
+const pageToCandidate = (page: CatalogPage): Candidate => ({
+  source: 'library',
+  title: page.title,
+  url: page.path,
+  type: page.kind,
+});
+
 function buildCandidates(
   rawCitations: RawCitation[],
   lang: 'en' | 'ru',
   pageIdentity: PageIdentity,
   intentTag: IntentTag = 'neutral',
   uxcgBridge: UxcgBridgeEntry | null = null,
+  foundPages: CatalogPage[] = [],
+  extra: Candidate[] = [],
 ): Candidate[] {
   const visitorCanonical = pageIdentity.canonicalPath;
+  const visitorKey = pathKey(visitorCanonical);
   const spatial = intentTag === 'spatial';
   const surface: Candidate[] = SURFACE_CARDS.map(c => ({
     source: 'surface' as const,
@@ -772,8 +841,13 @@ function buildCandidates(
         score: adjusted,
       };
     })
-    /* dedup library entries that point to the same URL as a surface card */
-    .filter(c => !surface.some(s => s.url === c.url))
+    /* dedup library entries that point to the same page as a surface card,
+       and drop the page the visitor is already reading */
+    .filter(c => {
+      const key = pathKey(c.url);
+      if (key === visitorKey) return false;
+      return ![...surface, ...extra].some(s => pathKey(s.url) === key);
+    })
     /* SPATIAL filter — same rule as surface above: keep only same-family
        library hits so the LLM can only pivot the visitor INSIDE the
        project they're standing in. */
@@ -802,7 +876,23 @@ function buildCandidates(
     }
   }
 
-  return [...surface, ...bridge, ...library];
+  /* Pages the search text belongs to but the service returned no citation
+     for. No score: their place in the search order is all we know. */
+  const taken = new Set(
+    [...extra, ...bridge, ...library].map(c => pathKey(c.url)),
+  );
+  const found = foundPages
+    .filter(page => {
+      const key = pathKey(page.path);
+      if (key === visitorKey || taken.has(key)) return false;
+      return !spatial || inSameFamily(page.path, visitorCanonical);
+    })
+    .slice(0, FOUND_MAX)
+    .map(pageToCandidate);
+
+  /* Specific pages come first and section homes last: the model leans to
+     the top of the list, and so does the fallback. */
+  return [...extra, ...library, ...found, ...bridge, ...surface];
 }
 
 function buildCandidatesBlock(candidates: Candidate[]): string {
@@ -819,6 +909,30 @@ function buildCandidatesBlock(candidates: Candidate[]): string {
       return `[${i}] ${tag} · ${type} · ${c.title} — ${c.url}${tail}`;
     })
     .join('\n');
+}
+
+/** Cards for the two topics the search service does not cover: today's
+    Atlas and taking UX Core out of the site. */
+function topicCards(
+  atlas: AtlasKnowledge | null,
+  connect: boolean,
+  lang: 'en' | 'ru',
+  pageIdentity: PageIdentity,
+): Candidate[] {
+  const cards: Candidate[] = [];
+  if (connect) {
+    cards.push({
+      source: 'library',
+      title: 'UX Core API',
+      url: localizedUrl('/uxcore-api', lang),
+      type: 'project',
+    });
+  }
+  for (const card of atlas?.cards ?? []) {
+    cards.push({ source: 'library', type: 'aiatlas', ...card });
+  }
+  const visitorKey = pathKey(pageIdentity.canonicalPath);
+  return cards.filter(c => pathKey(c.url) !== visitorKey);
 }
 
 type PageMeta = {
@@ -874,6 +988,8 @@ async function synthesise(
   pageMeta: PageMeta,
   snippets: string,
   pageContextSnippets: string,
+  atlasText: string,
+  facts: string,
   candidates: Candidate[],
   recentCardUrls: string[],
   lastPick: { url: string; title: string; tier: 'high' | 'mid' | 'low' } | null,
@@ -891,9 +1007,6 @@ async function synthesise(
   const aboutBlock = lang === 'ru' ? ABOUT_RU : ABOUT_EN;
   const historyBlock = formatHistory(history, lang);
   const candidatesBlock = buildCandidatesBlock(candidates);
-  const snippetsTrimmed = trimSnippets(snippets);
-
-  const pageContextTrimmed = trimSnippets(pageContextSnippets, 4500).trim();
   const labels =
     lang === 'ru'
       ? {
@@ -907,6 +1020,10 @@ async function synthesise(
           about: 'Справка про keepsimple (фон, не цитировать)',
           snippets:
             'Фрагменты библиотеки (retrieval по вопросу — для смежных тем)',
+          atlas:
+            'AI ATLAS (сегодняшний текст наших страниц) — авторитетный источник для всего про Атлас, Лестницу и Тезис',
+          facts:
+            'ПРОВЕРЕННЫЕ ФАКТЫ — авторитетный источник для вопросов про API, агентов, скачивание, код и сертификат',
           candidates: 'Кандидатные карточки (индексы для "used")',
           recentCards: 'Недавно показанные карточки (предпочитайте свежие)',
         }
@@ -921,6 +1038,10 @@ async function synthesise(
           about: 'About-keepsimple reference (background; do not recite)',
           snippets:
             "Library snippets (retrieval anchored to the visitor's question — use for adjacent topics)",
+          atlas:
+            'AI ATLAS (the current text of our pages) — authoritative for anything about the Atlas, the Ladder and the Thesis',
+          facts:
+            'VERIFIED FACTS — authoritative for questions about the API, agents, downloading, code and the certificate',
           candidates: 'Candidate cards (indices for "used")',
           recentCards: 'Recently shown cards (prefer fresh ones)',
         };
@@ -940,9 +1061,9 @@ async function synthesise(
       `${labels.pageMeta}:\n${fence('pageContent', pageMetaBlock)}`,
     );
   }
-  if (pageContextTrimmed) {
+  if (pageContextSnippets) {
     sections.push(
-      `${labels.pageContext}:\n${fence('pageContent', pageContextTrimmed)}`,
+      `${labels.pageContext}:\n${fence('pageContent', pageContextSnippets)}`,
     );
   }
   if (historyBlock) {
@@ -963,8 +1084,10 @@ async function synthesise(
   }
   sections.push(`${labels.about}:\n${aboutBlock}`);
   sections.push(
-    `${labels.snippets}:\n${snippetsTrimmed.trim() || '(no relevant snippets returned)'}`,
+    `${labels.snippets}:\n${snippets || '(no relevant snippets returned)'}`,
   );
+  if (atlasText) sections.push(`${labels.atlas}:\n${atlasText}`);
+  if (facts) sections.push(`${labels.facts}:\n${facts}`);
   sections.push(`${labels.candidates}:\n${candidatesBlock}`);
   if (recentCardUrls.length > 0) {
     sections.push(`${labels.recentCards}:\n${recentCardUrls.join('\n')}`);
@@ -1033,23 +1156,27 @@ async function synthesise(
           .slice(0, 4)
           .map(s => s.trim())
       : undefined;
-  const used = Array.isArray(parsed.used)
+  /* An empty list is the model saying "no card fits". A list whose every
+     index is out of range says nothing, so it counts as missing. */
+  const reasons = Array.isArray(parsed.whys) ? parsed.whys : [];
+  /* Paired before anything is dropped, so a reason stays with its card. */
+  const picks = Array.isArray(parsed.used)
     ? parsed.used
+        .map((index, pos) => ({ index, why: reasons[pos] }))
         .filter(
-          (n): n is number =>
-            typeof n === 'number' &&
-            Number.isInteger(n) &&
-            n >= 0 &&
-            n < candidates.length,
+          ({ index }) =>
+            Number.isInteger(index) && index >= 0 && index < candidates.length,
         )
         .slice(0, 5)
-    : undefined;
-  const whys = Array.isArray(parsed.whys)
-    ? parsed.whys
-        .filter((s): s is string => typeof s === 'string')
-        .map(s => s.replace(/\s+/g, ' ').trim().slice(0, 120))
-        .slice(0, 5)
-    : undefined;
+    : [];
+  const saysNoCards = Array.isArray(parsed.used) && parsed.used.length === 0;
+  const used =
+    picks.length > 0 || saysNoCards ? picks.map(p => p.index) : undefined;
+  const whys = picks.map(({ why }) =>
+    typeof why === 'string'
+      ? why.replace(/\s+/g, ' ').trim().slice(0, 120)
+      : '',
+  );
   return { kind, text, suggestions, used, whys };
 }
 
@@ -1070,36 +1197,6 @@ function candidateToCitation(
 }
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
-
-/* Pull explicit cognitive-bias phrases out of an answer the bot just
-   wrote. Catches "<Phrase> bias|effect|fallacy|искажение|эффект|ошибка"
-   (case-insensitive on the marker word, latin or cyrillic for the
-   phrase) and hyphenated proper-noun pairs like "Dunning-Kruger".
-   The list is deduped and capped — these become seed queries for a
-   second LightRAG pass when the first retrieve missed the cards. */
-function extractBiasMentions(text: string): string[] {
-  if (!text) return [];
-  const found: string[] = [];
-  const phraseRe =
-    /([A-ZА-ЯЁ][A-Za-zА-Яа-яЁё-]+(?:\s+[A-Za-zА-Яа-яЁё-]+){0,3})\s+(bias(?:es)?|effect|fallacy|heuristic|искажени[ея]|эффект|ошибк[аи]|эвристик[аи])\b/gi;
-  let m: RegExpExecArray | null;
-  while ((m = phraseRe.exec(text)) !== null) {
-    found.push(`${m[1]} ${m[2]}`.trim());
-  }
-  const hyphenRe = /\b([A-Z][a-z]+-[A-Z][a-z]+)\b/g;
-  while ((m = hyphenRe.exec(text)) !== null) {
-    found.push(m[1]);
-  }
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const f of found) {
-    const k = f.toLowerCase();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(f);
-  }
-  return out.slice(0, 5);
-}
 
 export default async function handler(
   req: NextApiRequest,
@@ -1232,10 +1329,14 @@ export default async function handler(
 
   const pageUrlRaw =
     typeof pageUrl === 'string' && pageUrl.trim() ? pageUrl.trim() : undefined;
-  const pageIdentity = resolvePageIdentity(pageUrlRaw);
+  let pageIdentity = resolvePageIdentity(pageUrlRaw);
 
   const sid = ensureSession(req, res);
-  const rate = checkRate(sid);
+  const ip = clientIp(req);
+  // The address goes first: a refused caller must not open a new bucket for
+  // every cookie it invents.
+  const ipRate = checkRate(`ip:${ip}`, IP_LIMIT);
+  const rate = ipRate.ok ? checkRate(`sid:${sid}`, LIMIT) : ipRate;
   if (!rate.ok) {
     res.setHeader('Retry-After', String(rate.retryAfter));
     return res.status(429).json({ error: 'rate_limited' });
@@ -1245,7 +1346,7 @@ export default async function handler(
      a static "at capacity" message and skips every paid call
      (retrieve + LLM). Visitor sees a polite line, our bill stays
      flat. Resets at UTC midnight. */
-  if (budgetExhausted()) {
+  if (budgetExhausted(ip)) {
     return res.status(200).json({
       answer: atCapacityMessage(userLang),
       citations: [],
@@ -1254,6 +1355,11 @@ export default async function handler(
     });
   }
 
+  /* Counted here, before the first await: counted after moderation, a burst
+     of parallel requests would all pass the check above on the same tally.
+     A refused turn costs nothing, so it is given back below. */
+  const countedDay = recordCall(ip);
+
   /* Safety gate 2 — abuse moderation. One free OpenAI moderation
      call (~50-150ms). Hate/sex/self-harm / violence → polite refusal
      with no LLM spend. Fails open when the moderation API is down
@@ -1261,6 +1367,7 @@ export default async function handler(
      widget. */
   const moderation = await isSafeInput(userQuery);
   if (!moderation.safe) {
+    refundCall(ip, countedDay);
     /* Best-effort analytics: record the blocked turn so we can see
        abuse patterns in copilot-events. Server-side cookie sid is in
        place but the threadId hasn't been threaded yet at this point
@@ -1286,18 +1393,35 @@ export default async function handler(
     });
   }
 
-  /* Count this turn against the daily budget AFTER both safety gates
-     pass — refused/at-capacity turns cost us nothing and shouldn't
-     burn the cap. */
-  recordCall();
-
   /* Short follow-ups carry no semantics on their own. Anchor retrieval
      to the prior user turn so embeddings stay on-topic. */
-  const lastPriorQ = history.length > 0 ? history[history.length - 1].q : '';
+  /* Moving to another page is a history entry without a question. */
+  const priorQuestions = history.map(turn => turn.q).filter(Boolean);
+  const lastPriorQ = priorQuestions[priorQuestions.length - 1] ?? '';
   const retrievalText =
     lastPriorQ && userQuery.length < 60
       ? `${lastPriorQ}. ${userQuery}`
       : userQuery;
+
+  /* The address gives a transliterated name ("Effekt privyazki") or none at
+     all for an article; the catalog has the real title. */
+  const catalog = await getCatalog();
+  const pageTitle = catalog && titleOfPage(pageIdentity.canonicalPath, catalog);
+  if (pageTitle) {
+    const { nameEn, nameRu, blurbEn, blurbRu, kind } = pageIdentity;
+    const isArticle = kind === 'article-detail';
+    pageIdentity = {
+      ...pageIdentity,
+      nameEn: pageTitle.en,
+      nameRu: pageTitle.ru,
+      blurbEn: isArticle
+        ? `The keepsimple article "${pageTitle.en}".`
+        : blurbEn.split(nameEn).join(pageTitle.en),
+      blurbRu: isArticle
+        ? `Статья keepsimple «${pageTitle.ru}».`
+        : blurbRu.split(nameRu).join(pageTitle.ru),
+    };
+  }
 
   /* Two parallel retrieves:
      - Q: anchored to the visitor's question (existing behaviour).
@@ -1306,38 +1430,65 @@ export default async function handler(
           typed. Only fires for content kinds — homes don't have
           page-specific bodies to fetch. Best-effort: a P failure
           must never break the response. */
-  const anchor = pageAnchorQuery(pageIdentity);
-  const [qResult, pResult] = await Promise.all([
+  const anchor = pageTitle?.[userLang] ?? pageAnchorQuery(pageIdentity);
+  const connect = asksToConnect(retrievalText);
+  const onAtlas = isAtlasPath(pageIdentity.canonicalPath);
+  const openAtlasCard = onAtlas
+    ? (/#(.+)$/.exec(pageUrlRaw ?? '')?.[1] ?? '')
+    : '';
+  const wantsAtlas = onAtlas || staysOnAtlas(userQuery, priorQuestions);
+  /* "Can I just ask Codex to download it?" has the words of a question about
+     the chat and is a question about the API. */
+  const metaTurn =
+    isMetaTurn(userQuery) &&
+    !asksToConnect(userQuery) &&
+    !asksAboutAtlas(userQuery);
+  const [qResult, pResult, atlas] = await Promise.all([
     callRetrieve(retrievalText, userLang),
     anchor
       ? callRetrieve(anchor, userLang)
       : Promise.resolve({ answer: '', citations: [], ok: true }),
+    wantsAtlas
+      ? atlasKnowledge(userQuery, userLang, {
+          priorQuestions,
+          openCard: openAtlasCard,
+        })
+      : null,
   ]);
 
-  if (!qResult.ok) {
+  /* The Atlas and the checked facts do not depend on the search service, so
+     a question about them is answered while it is down. */
+  const facts = siteFacts(retrievalText, userLang);
+  if (!qResult.ok && !atlas && !facts) {
     return res.status(502).json({ error: 'upstream_unreachable' });
   }
 
-  const snippets = qResult.answer;
-  const rawCitations: RawCitation[] = qResult.citations;
+  const chunks = parseChunks(qResult.answer, catalog);
+  const foundPages = pagesInChunks(chunks, catalog, userLang);
+  const snippets = chunksToText(chunks, userLang, SNIPPETS_MAX);
+  /* The index still holds the previous Atlas; its links open nothing. */
+  const rawCitations: RawCitation[] = qResult.citations.filter(
+    c => typeof c?.url === 'string' && !c.url.includes('/ai-atlas'),
+  );
 
-  /* Pull out the citations from the page-anchored retrieve that
-     genuinely belong to the visitor's current page (canonical-path
-     match through the same resolver that builds the identity, so
-     locale prefixes and trailing slashes can't slip past). The
-     P-retrieve's answer blob is the page's own indexed body —
-     that's what the bot uses as PAGE CONTEXT. */
-  const pageOwnCitations: RawCitation[] = pResult.citations.filter(c => {
-    if (typeof c?.url !== 'string') return false;
-    try {
-      return (
-        resolvePageIdentity(c.url).canonicalPath === pageIdentity.canonicalPath
-      );
-    } catch {
-      return false;
-    }
-  });
-  const pageContextSnippets = pageOwnCitations.length > 0 ? pResult.answer : '';
+  /* What the visitor is reading, from the page-anchored search. The page's
+     own chunk is known by its heading; a page the catalog does not list
+     (UXCAT steps) is known by its citation, and then the whole text is used. */
+  const pageChunks = parseChunks(pResult.answer, catalog);
+  const ownChunks = pageChunks.filter(
+    chunk => pageTitle && chunk.pageId === pageTitle.id,
+  );
+  const pageCited = pResult.citations.some(
+    c =>
+      typeof c?.url === 'string' &&
+      pathKey(c.url) === pathKey(pageIdentity.canonicalPath),
+  );
+  const pageContextSnippets = chunksToText(
+    ownChunks.length > 0 ? ownChunks : pageCited ? pageChunks : [],
+    userLang,
+    PAGE_CONTEXT_MAX,
+    PAGE_CONTEXT_MAX,
+  );
 
   /* Locale-filter library citations so an EN visitor doesn't see RU
      duplicates of the same article (and vice versa). URL prefix is
@@ -1358,13 +1509,9 @@ export default async function handler(
     if (typeof c?.url !== 'string') return false;
     const ul = urlLocale(c.url);
     if (userLang === 'ru') {
-      if (
-        ul === 'en' &&
-        typeof c.title === 'string' &&
-        !hasCyrillicTitle(c.title)
-      )
-        return false;
-      if (ul === 'hy') return false;
+      /* The widget shows a Russian visitor /ru addresses only; the Russian
+         page of the same entry comes from the catalog. */
+      if (ul !== 'ru') return false;
     } else {
       if (ul === 'ru') return false;
       if (ul === 'hy') return false;
@@ -1401,6 +1548,8 @@ export default async function handler(
     pageIdentity,
     candidateIntent.tag,
     uxcgBridge,
+    foundPages,
+    topicCards(atlas, connect, userLang, pageIdentity),
   );
 
   const streak = clarifyStreak.get(sid) ?? 0;
@@ -1423,7 +1572,8 @@ export default async function handler(
   const threadId =
     typeof rawThreadId === 'string' && rawThreadId ? rawThreadId : sid;
 
-  const sendFinal = (payload: object) => {
+  const sendFinal = (result: object) => {
+    const payload = { ...result, lang: userLang };
     /* Analytics fan-out — fire-and-forget. Every helper inside the
        analytics module already handles its own try/catch and skips
        silently when copilot-events isn't configured, so the visitor
@@ -1531,6 +1681,8 @@ export default async function handler(
     pageMeta,
     snippets,
     pageContextSnippets,
+    atlas?.text ?? '',
+    facts,
     candidates,
     recentCardUrls,
     lastPick,
@@ -1542,6 +1694,7 @@ export default async function handler(
   }
 
   if (decision?.kind === 'clarify') {
+    if (clarifyStreak.size > SWEEP_AT) clarifyStreak.clear();
     clarifyStreak.set(sid, streak + 1);
   } else {
     clarifyStreak.delete(sid);
@@ -1551,9 +1704,9 @@ export default async function handler(
     /* Synthesis glitched (LLM error, JSON parse). Hand over a short
        team-voice line + a few candidate cards so the visitor isn't
        stuck staring at an apology. */
-    const fallbackCards = candidates
-      .slice(0, 3)
-      .map(c => candidateToCitation(c));
+    const fallbackCards = metaTurn
+      ? []
+      : candidates.slice(0, 3).map(c => candidateToCitation(c));
     sendFinal({
       answer:
         userLang === 'ru'
@@ -1608,7 +1761,7 @@ export default async function handler(
      cards — no fallback, no bias-mention safety net, nothing. The
      LLM-side ZERO-CARDS rule normally handles this; this is the
      belt-and-suspenders that kicks in when the LLM nominates anyway. */
-  if (isMetaTurn(userQuery)) {
+  if (metaTurn) {
     sendFinal({
       answer: decision.text,
       citations: [],
@@ -1618,84 +1771,52 @@ export default async function handler(
     return;
   }
 
-  /* Card resolution:
-     - LLM picks → those cards, marked nominated (gets the 5-dot tier).
-     - LLM picked nothing → fallback. If retrieval was strong, top 3
-       library citations by score. Else top 3 surface cards (skipping
-       the visitor's current page, already filtered upstream). */
-  let displayCitations: ReturnType<typeof candidateToCitation>[] = [];
-  if (decision.used && decision.used.length > 0) {
-    const whys = decision.whys ?? [];
-    displayCitations = decision.used
-      .map((i, pos) => ({ c: candidates[i], why: whys[pos] }))
-      .filter((x): x is { c: Candidate; why: string | undefined } => !!x.c)
-      .map(x => candidateToCitation(x.c, true, x.why));
-  }
-  if (displayCitations.length === 0) {
-    const topLibrary = candidates.filter(
-      c => c.source === 'library' && (c.score ?? 0) >= 0.15,
-    );
-    const fallback = topLibrary.length > 0 ? topLibrary : candidates;
-    displayCitations = fallback.slice(0, 3).map(c => candidateToCitation(c));
-  }
-
-  /* Name-match safety net. If the bot's answer names a bias / effect /
-     fallacy that no current card covers, fire a tiny second retrieve
-     keyed to that phrase and attach the closest match. Prevents the
-     "bot talks about authority bias but doesn't surface a card" gap
-     that hurts RU/colloquial queries where the first retrieve scores
-     below the gate. */
-  const mentions = extractBiasMentions(decision.text);
-  if (mentions.length > 0) {
-    const haveTitles = displayCitations.map(c => c.title.toLowerCase());
-    const haveUrls = new Set(displayCitations.map(c => c.url));
-    const missing = mentions.filter(m => {
-      const ml = m.toLowerCase();
-      return !haveTitles.some(t => t.includes(ml) || ml.includes(t));
-    });
-    if (missing.length > 0) {
-      const results = await Promise.all(
-        missing.slice(0, 3).map(name => callRetrieve(name, userLang)),
-      );
-      const extraCards: ReturnType<typeof candidateToCitation>[] = [];
-      for (const r of results) {
-        if (!r.ok || r.citations.length === 0) continue;
-        const top = r.citations.find(
-          c => typeof c?.url === 'string' && typeof c?.title === 'string',
-        );
-        if (!top || !top.url || !top.title) continue;
-        if (haveUrls.has(top.url)) continue;
-        haveUrls.add(top.url);
-        extraCards.push({
-          title: top.title,
-          url: top.url,
-          type: top.type || 'item',
-          score: typeof top.score === 'number' ? top.score : undefined,
-          nominated: false,
-          blurb: undefined,
-          why: undefined,
-        });
-      }
-      if (extraCards.length > 0) {
-        displayCitations = [...displayCitations, ...extraCards];
-      }
-    }
-  }
-
-  /* Final cap: keep only the 3 strongest cards. Nominated cards outrank
-     scored ones; ties keep server order. Mirrors the widget's own sort
-     so the cap is honest. */
+  /* Card resolution, strongest first:
+     1. specific pages the model picked;
+     2. pages the answer names and the model forgot to pick;
+     3. section homes the model picked. A home the visitor called by its name
+        keeps the place the model gave it.
+     An explicit empty pick with no page named means no cards: three filler
+     links under an answer they do not belong to are worse than none. Only a
+     reply without the field falls back to the top of the list. */
   const MAX_CARDS = 3;
-  displayCitations = displayCitations
-    .map((c, idx) => ({ c, idx }))
-    .sort((a, b) => {
-      const rank = (x: { c: { nominated?: boolean; score?: number } }) =>
-        x.c.nominated ? Number.POSITIVE_INFINITY : (x.c.score ?? 0);
-      const d = rank(b) - rank(a);
-      return d !== 0 ? d : a.idx - b.idx;
+  const picked = (decision.used ?? []).map((i, pos) => ({
+    candidate: candidates[i],
+    why: decision?.whys?.[pos] || undefined,
+  }));
+  const named = pagesNamedIn(
+    decision.text,
+    userQuery,
+    foundPages,
+    catalog,
+    userLang,
+  ).map(page => ({ candidate: pageToCandidate(page), why: undefined }));
+  const question = stems(userQuery);
+  const leads = (x: { candidate: Candidate }) =>
+    x.candidate.source === 'library' ||
+    indexOfPhrase(question, stems(x.candidate.title)) >= 0;
+  const ordered = [
+    ...picked.filter(leads),
+    ...named,
+    ...picked.filter(x => !leads(x)),
+  ];
+  if (ordered.length === 0 && !decision.used) {
+    ordered.push(
+      ...candidates
+        .slice(0, MAX_CARDS)
+        .map(candidate => ({ candidate, why: undefined })),
+    );
+  }
+  const shown = new Set([pathKey(pageIdentity.canonicalPath)]);
+  const displayCitations = ordered
+    .filter(x => {
+      const key = pathKey(x.candidate.url);
+      if (shown.has(key)) return false;
+      shown.add(key);
+      return true;
     })
     .slice(0, MAX_CARDS)
-    .map(x => x.c);
+    .map(x => candidateToCitation(x.candidate, true, x.why));
 
   sendFinal({
     answer: decision.text,

@@ -161,6 +161,11 @@ export const getStaticProps: GetStaticProps = async ({
   locale,
 }: TStaticProps) => {
   const articles: TArticle[] = await getArticles(locale === 'ru' ? 'ru' : 'en');
+  // The CMS never holds zero articles, so an empty answer is a failed read and
+  // the last good page stays. A build may run without the CMS and lets it pass.
+  if (!articles.length && process.env.NEXT_PHASE !== 'phase-production-build') {
+    throw new Error('Articles came back empty.');
+  }
   const article = page && getCurrentArticle(articles, page);
 
   // getCurrentArticle returns {} on a miss, so an unknown slug must be caught
