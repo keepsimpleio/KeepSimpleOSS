@@ -127,10 +127,7 @@ const MobileHeader: FC<MobileHeaderProps> = ({
   };
 
   useEffect(() => {
-    const token =
-      (typeof window !== undefined && localStorage.getItem('accessToken')) ||
-      localStorage.getItem('googleToken');
-    setToken(token);
+    setToken(localStorage.getItem('accessToken'));
   }, []);
 
   useEffect(() => {

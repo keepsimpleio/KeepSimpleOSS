@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 
+import { isSameOrigin, sessionJwt } from '@lib/session/server';
 import {
   callbackRedirect,
   getSigningKey,
@@ -11,7 +12,7 @@ import {
 
 // POST /api/sso/windrunner
 // Called by /sso/windrunner in the visitor's own browser, with the visitor's
-// KeepSimple session as a Bearer token. Strapi confirms who the session
+// KeepSimple session handle. Strapi confirms who the session
 // belongs to; we answer with the Windrunner callback URL carrying a signed,
 // short-lived assertion. Nothing here writes to Strapi or touches the
 // existing sign-in flow.
@@ -35,23 +36,6 @@ const fetchStrapiUser = async (jwt: string): Promise<SsoUser | null> => {
   const body = await response.json().catch(() => null);
   if (!body || body.id == null) throw new StrapiUnavailable('bad body');
   return body as SsoUser;
-};
-
-// Same-origin check against the host this request was served on, so it holds
-// on every environment whatever NEXTAUTH_URL says.
-const isSameOrigin = (req: NextApiRequest): boolean => {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  const forwarded = req.headers['x-forwarded-host'];
-  const host =
-    (Array.isArray(forwarded) ? forwarded[0] : forwarded)
-      ?.split(',')[0]
-      .trim() || req.headers.host;
-  try {
-    return Boolean(host) && new URL(origin).host === host;
-  } catch {
-    return false;
-  }
 };
 
 export default async function handler(
@@ -98,9 +82,8 @@ export default async function handler(
     });
   }
 
-  const auth = req.headers.authorization || '';
-  const jwt = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!jwt || jwt.length > 4096) {
+  const jwt = sessionJwt(req);
+  if (!jwt) {
     return reply(401, 'no-session', { error: 'session' });
   }
 

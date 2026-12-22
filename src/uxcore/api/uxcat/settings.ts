@@ -1,3 +1,5 @@
+import { accountUrl } from '@lib/session/client';
+
 export const userInfoUpdate = async (
   token: string,
   username?: string,
@@ -9,7 +11,7 @@ export const userInfoUpdate = async (
   npsScore?: number,
   isModalShown?: boolean,
 ) => {
-  const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/user/me`;
+  const url = accountUrl(`${process.env.NEXT_PUBLIC_STRAPI}/api/user/me`);
   const body = JSON.stringify({
     ...(username !== undefined && { username }),
     ...(linkedIn !== undefined && { linkedIn }),

@@ -1,24 +1,6 @@
-export const getMyInfo = async () => {
-  const myInfoUrl: string = `${process.env.NEXT_PUBLIC_STRAPI}/api/users/me`;
-  const token: string = localStorage?.getItem('accessToken');
-  if (token) {
-    try {
-      const data = await fetch(myInfoUrl, {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then(resp => resp.json());
+import { accountUrl } from '@lib/session/client';
 
-      if (data.error) {
-        const { status, message } = data.error;
-        throw new Error(`Error ${status} \n ${message}`);
-      }
-
-      return data;
-    } catch (e) {
-      console.error(e);
-      window.localStorage.removeItem('accessToken');
-    }
-  }
-};
+export { getMyInfo } from '@api/strapi';
 
 export const getSettings = async () => {
   const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/setting`;
@@ -31,7 +13,9 @@ export const getSettings = async () => {
 };
 
 export const getCoverImages = async (token: string) => {
-  const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/cover-images?populate=*`;
+  const url = accountUrl(
+    `${process.env.NEXT_PUBLIC_STRAPI}/api/cover-images?populate=*`,
+  );
   const headers = {
     Authorization: `Bearer ${token}`,
   };
@@ -43,7 +27,9 @@ export const getCoverImages = async (token: string) => {
 };
 
 export const updateCoverImage = async (token, imgUrl) => {
-  const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/user/update-cover`;
+  const url = accountUrl(
+    `${process.env.NEXT_PUBLIC_STRAPI}/api/user/update-cover`,
+  );
   const headers = {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
@@ -59,7 +45,9 @@ export const updateCoverImage = async (token, imgUrl) => {
 };
 
 export const getBackgroundImages = async (token: string) => {
-  const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/bg-images?populate=*`;
+  const url = accountUrl(
+    `${process.env.NEXT_PUBLIC_STRAPI}/api/bg-images?populate=*`,
+  );
   const headers = {
     Authorization: `Bearer ${token}`,
   };
@@ -71,7 +59,9 @@ export const getBackgroundImages = async (token: string) => {
 };
 
 export const updateBackgroundImage = async (token, imgUrl) => {
-  const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/user/update-bg`;
+  const url = accountUrl(
+    `${process.env.NEXT_PUBLIC_STRAPI}/api/user/update-bg`,
+  );
   const headers = {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',

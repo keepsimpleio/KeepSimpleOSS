@@ -48,10 +48,27 @@ function load(file, imports) {
   delete cookie.context.window;
   assert.equal(cookie.exports.getAccessToken(), undefined);
   cookie.context.window = globals.window;
+  const session = load('src/lib/session/client.ts', {
+    '@lib/library/cookie': cookie.exports,
+  });
   const axios = load('src/lib/library/axios/index.ts', {
     axios: require('axios'),
     '@lib/library/cookie': cookie.exports,
+    '@lib/session/client': session.exports,
   }).exports.default;
+  // A signed-in request goes through our own server, a guest's straight on.
+  const askedAt = [];
+  axios.defaults.adapter = async config => {
+    askedAt.push(axios.getUri({ ...config, params: undefined }));
+    return { status: 200, data: {}, config, headers: {} };
+  };
+  await axios.get('/api/libraries');
+  stored = 'ks_probe';
+  await axios.get('/api/libraries');
+  assert.deepEqual(askedAt, [
+    'https://example.invalid/api/libraries',
+    '/api/account/cms/libraries',
+  ]);
   stored = 'probe-current';
   axios.defaults.adapter = async config => {
     throw { response: { status: 401 }, config };
@@ -71,6 +88,7 @@ function load(file, imports) {
   assert.equal(expired, 1);
   const profile = load('src/api/strapi.ts', {
     '@lib/library/cookie': cookie.exports,
+    '@lib/session/client': session.exports,
   });
   assert.equal(await profile.exports.getMyInfo(), null);
   assert.equal(stored, null);

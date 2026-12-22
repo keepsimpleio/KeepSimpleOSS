@@ -1,3 +1,5 @@
+import { accountUrl } from '@lib/session/client';
+
 export const getVibesuite = async (locale: string) => {
   const base = process.env.NEXT_PUBLIC_STRAPI;
   if (!base) return null;
@@ -13,7 +15,9 @@ export const updateLearnedSkills = async (learnedSkills: string[]) => {
   const token: string = localStorage?.getItem('accessToken');
   if (!token) return;
 
-  const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/user/learned-skills`;
+  const url = accountUrl(
+    `${process.env.NEXT_PUBLIC_STRAPI}/api/user/learned-skills`,
+  );
   const res = await fetch(url, {
     method: 'PUT',
     headers: {

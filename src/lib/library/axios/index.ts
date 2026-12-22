@@ -1,6 +1,7 @@
 import axios, { InternalAxiosRequestConfig } from 'axios';
 
 import { getAccessToken, removeCookie } from '@lib/library/cookie';
+import { accountUrl } from '@lib/session/client';
 
 const defaultOptions = {
   baseURL: process.env.NEXT_PUBLIC_STRAPI,
@@ -20,6 +21,8 @@ axiosInstance.interceptors.request.use(
     }
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      config.url = accountUrl(`${defaultOptions.baseURL}${config.url}`);
+      config.baseURL = '';
     }
 
     return config;

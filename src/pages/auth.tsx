@@ -11,7 +11,7 @@ import { GlobalContext } from '@components/Context/GlobalContext';
 
 const Auth: FC = () => {
   const { setAccountData, setToken } = useContext(GlobalContext);
-  const { data, status } = useSession();
+  const { status } = useSession();
   const router = useRouter();
 
   useEffect(() => {
@@ -55,12 +55,7 @@ const Auth: FC = () => {
       }
 
       if (status === 'authenticated' && !localStorage.getItem('accessToken')) {
-        const result = await authenticate(
-          //@ts-ignore
-          data.accessToken,
-          setAccountData,
-          setToken,
-        );
+        const result = await authenticate(setAccountData, setToken);
 
         // strict mode is off in this project, so the union doesn't narrow on
         // `ok`. `'code' in result` narrows to the failure variant.

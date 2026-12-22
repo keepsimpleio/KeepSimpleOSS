@@ -1,7 +1,9 @@
 import { UxCatRoute } from '@uxcore/api/uxcat/configs';
 
+import { accountUrl } from '@lib/session/client';
+
 export const getForceStop = async token => {
-  const url = `${UxCatRoute}tests/force-stop`;
+  const url = accountUrl(`${UxCatRoute}tests/force-stop`);
 
   try {
     const response = await fetch(url, {

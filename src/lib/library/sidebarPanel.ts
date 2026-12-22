@@ -1,6 +1,8 @@
 // motion-passport: exempt — cookie helpers, render no markup and ship no styles.
 import Cookies from 'js-cookie';
 
+import { SESSION_COOKIE } from '@lib/session/cookieName';
+
 /**
  * Whether the desktop info panel (the right column: About / Author / Tags /
  * Share) is collapsed to its spine. One answer per account, shared across
@@ -78,7 +80,7 @@ export const userIdFromAccessToken = (
 
 /**
  * Server side, one call per page: which account is asking (from the
- * `accessToken` cookie the login flow writes) and whether they collapsed the
+ * session cookie the login flow writes) and whether they collapsed the
  * panel. Feeds `GlobalStateProvider`'s `initialSidebarCollapsed` so the first
  * paint already has the right width.
  */
@@ -88,8 +90,8 @@ export const readSidebarCollapsedForRequest = (
   const token = cookieHeader
     ?.split(';')
     .map(part => part.trim())
-    .find(part => part.startsWith('accessToken='))
-    ?.slice('accessToken='.length);
+    .find(part => part.startsWith(`${SESSION_COOKIE}=`))
+    ?.slice(`${SESSION_COOKIE}=`.length);
   const userId = userIdFromAccessToken(
     token ? decodeURIComponent(token) : undefined,
   );

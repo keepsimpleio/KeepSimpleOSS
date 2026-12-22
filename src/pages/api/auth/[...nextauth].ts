@@ -130,8 +130,8 @@ export default NextAuth({
           provider: account.provider,
           image: user.image,
           accessToken: account.access_token,
-          accessTokenExpires: account.expires_in
-            ? Date.now() + Number(account.expires_in) * 1000
+          accessTokenExpires: account.expires_at
+            ? Number(account.expires_at) * 1000
             : null,
           refreshToken: account.refresh_token || null,
           user,
@@ -151,8 +151,8 @@ export default NextAuth({
       session.user = token.user;
       //@ts-ignore
       session.image = token.user.image;
-      //@ts-ignore
-      session.accessToken = token.accessToken;
+      // The provider's token stays in the encrypted cookie; the server reads
+      // it there (api/session/provider).
       //@ts-ignore
       session.error = token.error;
       return session;

@@ -1,12 +1,14 @@
 import { UxCatRoute } from '@uxcore/api/uxcat/configs';
 
+import { accountUrl } from '@lib/session/client';
+
 export const SendNotification = async (
   token: string,
   id: string,
   achievementName: string,
   isSeen: boolean,
 ) => {
-  const url = `${UxCatRoute}notifications`;
+  const url = accountUrl(`${UxCatRoute}notifications`);
 
   try {
     const response = await fetch(url, {

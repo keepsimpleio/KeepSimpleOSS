@@ -1,7 +1,9 @@
 import { UxCatRoute } from '@uxcore/api/uxcat/configs';
 
+import { accountUrl } from '@lib/session/client';
+
 export const getUserInfo = async (token = '') => {
-  const url = `${UxCatRoute}users/me`;
+  const url = accountUrl(`${UxCatRoute}users/me`);
   const accessToken = token ? token : localStorage?.getItem('accessToken');
   if (accessToken) {
     try {

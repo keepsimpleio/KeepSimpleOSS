@@ -1,61 +1,75 @@
 /* Widget-side event endpoint for non-Q&A signals: clears, card
    clicks, nav, page_view, dwell, outbound clicks, panel opens, answers the
-   widget gives by itself, explicit auth pings.
+   widget gives by itself.
    The visitor's Q&A turns are logged server-side from inside
    /api/concierge after the response is built — this endpoint covers
    everything that doesn't pass through there. All work is fire-and-
-   forget; we always reply 204 quickly so the widget never waits. */
+   forget; we always reply 204 quickly so the widget never waits.
 
-import { randomUUID } from 'crypto';
+   Anyone can call it, so it takes only what the widget sends: known kinds,
+   ids in our own format, short fields, and a limited number per address. */
+
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { getToken } from 'next-auth/jwt';
 
 import { clientIp } from '@lib/clientIp';
-import { bumpThread, logTurn, markAuthLink } from '@lib/copilotAnalytics';
+import {
+  bumpThread,
+  type EventKind,
+  logTurn,
+  markAuthLink,
+} from '@lib/copilotAnalytics';
 import { budgetExhausted, scrubAny } from '@lib/copilotSafety';
+import { accountEmail, ensureSid, threadOf } from '@lib/copilotSession';
 import { warmPage } from '@lib/widget/retrieve';
 
-const COOKIE_NAME = 'aux_sid';
-const COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
 
-function readSid(req: NextApiRequest): string | null {
-  const h = req.headers.cookie;
-  if (!h) return null;
-  const m = h.match(new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`));
-  return m ? m[1] : null;
+/* A page view makes about three events, and an office shares one address. */
+const EVENTS_PER_WINDOW = 600;
+const WINDOW_MS = 10 * 60 * 1000;
+const SWEEP_AT = 5000;
+const MAX_OBJECT_CHARS = 4000;
+
+const windows = new Map<string, { count: number; resetAt: number }>();
+
+function takeEvent(ip: string): boolean {
+  const now = Date.now();
+  if (windows.size > SWEEP_AT) {
+    windows.forEach((w, key) => {
+      if (w.resetAt < now) windows.delete(key);
+    });
+  }
+  const held = windows.get(ip);
+  if (!held || held.resetAt < now) {
+    windows.set(ip, { count: 1, resetAt: now + WINDOW_MS });
+    return true;
+  }
+  held.count += 1;
+  return held.count <= EVENTS_PER_WINDOW;
 }
 
-function isHttps(req: NextApiRequest): boolean {
-  const xfp = req.headers['x-forwarded-proto'];
-  const proto = Array.isArray(xfp) ? xfp[0] : xfp;
-  if (proto === 'https') return true;
-  return Boolean(
-    (req.socket as { encrypted?: boolean } | undefined)?.encrypted,
-  );
-}
+const KINDS: EventKind[] = [
+  'clear',
+  'card_click',
+  'nav',
+  'page_view',
+  'dwell',
+  'tab_close',
+  'outbound_click',
+  'panel_open',
+  'canned_answer',
+];
 
-function ensureSid(req: NextApiRequest, res: NextApiResponse): string {
-  const existing = readSid(req);
-  if (existing) return existing;
-  const sid = randomUUID();
-  const secure = isHttps(req) ? '; Secure' : '';
-  res.setHeader(
-    'Set-Cookie',
-    `${COOKIE_NAME}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}${secure}`,
-  );
-  return sid;
-}
+const textOf = (value: unknown, max: number): string | undefined =>
+  typeof value === 'string' ? value.slice(0, max) : undefined;
 
-type Body = {
-  kind?: string;
-  threadId?: string;
-  oldThreadId?: string;
-  lang?: string;
-  pageUrl?: string;
-  pageTitle?: string;
-  cardClicked?: unknown;
-  meta?: Record<string, unknown>;
-};
+const objectOf = (value: unknown): Record<string, unknown> | undefined =>
+  value &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  JSON.stringify(value).length <= MAX_OBJECT_CHARS
+    ? (scrubAny(value) as Record<string, unknown>)
+    : undefined;
 
 export default async function handler(
   req: NextApiRequest,
@@ -65,97 +79,55 @@ export default async function handler(
     res.status(405).end();
     return;
   }
-  const body: Body = (req.body || {}) as Body;
-  const sid = ensureSid(req, res);
-  const threadId =
-    typeof body.threadId === 'string' && body.threadId ? body.threadId : sid;
-  const lang = (typeof body.lang === 'string' ? body.lang : 'en').slice(0, 3);
-
-  /* Session-row metadata (lang / userAgent / firstUrl) is carried on
-     every track call below — the service COALESCEs whichever non-null
-     value arrives first into the session row. No dedicated
-     session_start event needed. */
-  const userAgent =
-    typeof req.headers['user-agent'] === 'string'
-      ? req.headers['user-agent']
-      : undefined;
-  const firstUrl = typeof body.pageUrl === 'string' ? body.pageUrl : undefined;
-
-  /* NextAuth detection: getToken reads the JWT cookie without
-     needing authOptions. If a user is signed in and we haven't
-     linked them to this sid yet, fire the auth link + a kind=auth
-     turn. Safe to call on every event — markAuthLink is idempotent. */
-  try {
-    const tok = await getToken({ req });
-    const userId =
-      (tok && (tok.email || tok.sub || (tok as Record<string, unknown>).id)) ||
-      null;
-    if (userId && typeof userId === 'string') {
-      markAuthLink({
-        sid,
-        threadId,
-        user: userId.slice(0, 200),
-        pageUrl: body.pageUrl,
-        pageTitle: body.pageTitle,
-      });
-    }
-  } catch {
-    /* NextAuth not configured or jwt-decode failed — silent */
+  const ip = clientIp(req);
+  if (!takeEvent(ip)) {
+    res.status(429).end();
+    return;
   }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const kind = KINDS.find(known => known === body.kind);
+  if (!kind) {
+    res.status(400).end();
+    return;
+  }
+
+  const sid = ensureSid(req, res);
+  const threadId = threadOf(body.threadId, sid);
+  const lang = textOf(body.lang, 3) ?? 'en';
+  const pageUrl = textOf(body.pageUrl, 500);
+  const pageTitle = textOf(body.pageTitle, 300);
 
   /* A question may follow: have the page's text ready by then. */
-  if (body.kind === 'panel_open' && !budgetExhausted(clientIp(req))) {
-    void warmPage(body.pageUrl, lang === 'ru' ? 'ru' : 'en');
+  if (kind === 'panel_open' && !budgetExhausted(ip)) {
+    void warmPage(pageUrl, lang === 'ru' ? 'ru' : 'en');
   }
 
-  switch (body.kind) {
-    case 'clear': {
-      const old =
-        typeof body.oldThreadId === 'string' && body.oldThreadId
-          ? body.oldThreadId
-          : threadId;
-      bumpThread({ sid, oldThreadId: old });
-      break;
-    }
-    case 'card_click': {
-      logTurn({
-        sid,
-        threadId,
-        kind: 'card_click',
-        cardClicked: scrubAny(body.cardClicked),
-        pageUrl: body.pageUrl,
-        pageTitle: body.pageTitle,
-        meta: scrubAny(body.meta) as Record<string, unknown> | undefined,
-        lang,
-        userAgent,
-        firstUrl,
-      });
-      break;
-    }
-    case 'nav':
-    case 'page_view':
-    case 'dwell':
-    case 'tab_close':
-    case 'outbound_click':
-    case 'panel_open':
-    case 'canned_answer': {
-      logTurn({
-        sid,
-        threadId,
-        kind: body.kind,
-        pageUrl: body.pageUrl,
-        pageTitle: body.pageTitle,
-        meta: scrubAny(body.meta) as Record<string, unknown> | undefined,
-        lang,
-        userAgent,
-        firstUrl,
-      });
-      break;
-    }
-    default:
-      /* Unknown / no kind — nothing to log beyond the session
-         ensure + auth check that already ran above. */
-      break;
+  /* The event service keeps the first account it is told about, so this is
+     safe to send with every event. */
+  void accountEmail(req).then(user => {
+    if (user) markAuthLink({ sid, threadId, user, pageUrl, pageTitle });
+  });
+
+  if (kind === 'clear') {
+    bumpThread({ sid, oldThreadId: threadOf(body.oldThreadId, threadId) });
+  } else {
+    /* Session-row metadata (lang / userAgent / firstUrl) is carried on
+       every track call: the service COALESCEs whichever non-null value
+       arrives first into the session row. */
+    logTurn({
+      sid,
+      threadId,
+      kind,
+      ...(kind === 'card_click'
+        ? { cardClicked: objectOf(body.cardClicked) }
+        : {}),
+      pageUrl,
+      pageTitle,
+      meta: objectOf(body.meta),
+      lang,
+      userAgent: textOf(req.headers['user-agent'], 500),
+      firstUrl: pageUrl,
+    });
   }
 
   res.status(204).end();
