@@ -36,70 +36,21 @@ import { askClaudeJson, claudeConfigured } from '@lib/widget/llmClient';
 import {
   formatPageIdentity,
   type PageIdentity,
-  type PageKind,
   resolvePageIdentity,
 } from '@lib/widget/pageIdentity';
+import {
+  callRetrieve,
+  pageContext,
+  pathKey,
+  type RawCitation,
+  retrieveConfigured,
+} from '@lib/widget/retrieve';
 import { asksToConnect, siteFacts } from '@lib/widget/siteFacts';
 import {
   getUxcgBridgeEntry,
   type UxcgBridgeEntry,
 } from '@lib/widget/uxcgBridge';
 import { indexOfPhrase, stems } from '@lib/widget/words';
-
-/* Page kinds where the visitor is reading a specific piece of content
-   we have indexed — biases, articles, UXCG cases, UXCAT steps,
-   longevity sub-pages. For these we issue a second LightRAG retrieve
-   anchored to the page itself so the bot always has the page's own
-   indexed body in context, regardless of what the visitor typed. */
-const CONTENT_KINDS: PageKind[] = [
-  'bias-detail',
-  'article-detail',
-  'uxcg-case',
-  'uxcat-sub',
-  'longevity-sub',
-];
-
-function pageAnchorQuery(identity: PageIdentity): string | null {
-  if (!CONTENT_KINDS.includes(identity.kind)) return null;
-  const slug = identity.canonicalPath.split('/').filter(Boolean).pop() ?? '';
-  const slugWords = slug.replace(/^\d+-/, '').replace(/[-_]/g, ' ').trim();
-  const parts = [identity.nameEn, slugWords].filter(Boolean);
-  const query = parts.join(' ').trim();
-  return query.length > 0 ? query : null;
-}
-
-async function callRetrieve(
-  text: string,
-  lang: 'en' | 'ru',
-): Promise<{ answer: string; citations: RawCitation[]; ok: boolean }> {
-  try {
-    const r = await fetch(`${RAG_BASE}/query/retrieve`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'CF-Access-Client-Id': CF_ID as string,
-        'CF-Access-Client-Secret': CF_SECRET as string,
-      },
-      body: JSON.stringify({ text, lang }),
-    });
-    if (!r.ok) return { answer: '', citations: [], ok: false };
-    const data = (await r.json().catch(() => ({}))) as {
-      answer?: unknown;
-      citations?: unknown;
-    };
-    const answer = typeof data?.answer === 'string' ? data.answer : '';
-    const citations = Array.isArray(data?.citations)
-      ? (data.citations as RawCitation[])
-      : [];
-    return { answer, citations, ok: true };
-  } catch {
-    return { answer: '', citations: [], ok: false };
-  }
-}
-
-const RAG_BASE = process.env.UXCORE_RAG_BASE_URL;
-const CF_ID = process.env.CF_ACCESS_CLIENT_ID;
-const CF_SECRET = process.env.CF_ACCESS_CLIENT_SECRET;
 
 /* Claude through the subscription relay is the only model (Wolf,
    2026-09-22): no paid fallback, so when every track is spent the
@@ -547,13 +498,6 @@ type Decision = {
   whys?: string[];
 };
 
-type RawCitation = {
-  title?: string;
-  url?: string;
-  type?: string;
-  score?: number;
-};
-
 type Candidate = {
   source: 'surface' | 'library';
   title: string;
@@ -564,7 +508,6 @@ type Candidate = {
 };
 
 const SNIPPETS_MAX = 9000;
-const PAGE_CONTEXT_MAX = 4500;
 
 type HistoryTurn = { q: string; a: string; nav?: string };
 
@@ -772,15 +715,6 @@ function projectBiasFor(
 }
 
 const FOUND_MAX = 12;
-
-/** One key per page, whatever the language prefix or host in the link. A
-    bias is keyed by its number, because its slug is translated. The hash
-    stays: every Atlas card is its own destination. */
-function pathKey(url: string): string {
-  const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
-  const path = resolvePageIdentity(url).canonicalPath;
-  return path.replace(/^(\/uxcore\/\d+)-.*$/, '$1') + hash;
-}
 
 const pageToCandidate = (page: CatalogPage): Candidate => ({
   source: 'library',
@@ -1205,7 +1139,7 @@ export default async function handler(
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'method_not_allowed' });
   }
-  if (!RAG_BASE || !CF_ID || !CF_SECRET) {
+  if (!retrieveConfigured()) {
     return res.status(500).json({ error: 'not_configured' });
   }
 
@@ -1357,8 +1291,25 @@ export default async function handler(
 
   /* Counted here, before the first await: counted after moderation, a burst
      of parallel requests would all pass the check above on the same tally.
-     A refused turn costs nothing, so it is given back below. */
+     A refused turn never reaches the model, so the site's share is given
+     back below. */
   const countedDay = recordCall(ip);
+
+  /* Short follow-ups carry no semantics on their own. Anchor retrieval
+     to the prior user turn so embeddings stay on-topic. */
+  /* Moving to another page is a history entry without a question. */
+  const priorQuestions = history.map(turn => turn.q).filter(Boolean);
+  const lastPriorQ = priorQuestions[priorQuestions.length - 1] ?? '';
+  const retrievalText =
+    lastPriorQ && userQuery.length < 60
+      ? `${lastPriorQ}. ${userQuery}`
+      : userQuery;
+
+  /* The search starts next to the safety check, not after it: the check
+     decides whether the model is asked, and a refused turn only drops what
+     the search found. Neither call rejects. */
+  const searching = callRetrieve(retrievalText, userLang);
+  const readingPage = pageContext(pageIdentity, userLang);
 
   /* Safety gate 2 — abuse moderation. One free OpenAI moderation
      call (~50-150ms). Hate/sex/self-harm / violence → polite refusal
@@ -1367,7 +1318,7 @@ export default async function handler(
      widget. */
   const moderation = await isSafeInput(userQuery);
   if (!moderation.safe) {
-    refundCall(ip, countedDay);
+    refundCall(countedDay);
     /* Best-effort analytics: record the blocked turn so we can see
        abuse patterns in copilot-events. Server-side cookie sid is in
        place but the threadId hasn't been threaded yet at this point
@@ -1393,16 +1344,6 @@ export default async function handler(
     });
   }
 
-  /* Short follow-ups carry no semantics on their own. Anchor retrieval
-     to the prior user turn so embeddings stay on-topic. */
-  /* Moving to another page is a history entry without a question. */
-  const priorQuestions = history.map(turn => turn.q).filter(Boolean);
-  const lastPriorQ = priorQuestions[priorQuestions.length - 1] ?? '';
-  const retrievalText =
-    lastPriorQ && userQuery.length < 60
-      ? `${lastPriorQ}. ${userQuery}`
-      : userQuery;
-
   /* The address gives a transliterated name ("Effekt privyazki") or none at
      all for an article; the catalog has the real title. */
   const catalog = await getCatalog();
@@ -1423,14 +1364,6 @@ export default async function handler(
     };
   }
 
-  /* Two parallel retrieves:
-     - Q: anchored to the visitor's question (existing behaviour).
-     - P: anchored to the visitor's CURRENT PAGE so the page's own
-          indexed body is always available, regardless of what they
-          typed. Only fires for content kinds — homes don't have
-          page-specific bodies to fetch. Best-effort: a P failure
-          must never break the response. */
-  const anchor = pageTitle?.[userLang] ?? pageAnchorQuery(pageIdentity);
   const connect = asksToConnect(retrievalText);
   const onAtlas = isAtlasPath(pageIdentity.canonicalPath);
   const openAtlasCard = onAtlas
@@ -1443,11 +1376,9 @@ export default async function handler(
     isMetaTurn(userQuery) &&
     !asksToConnect(userQuery) &&
     !asksAboutAtlas(userQuery);
-  const [qResult, pResult, atlas] = await Promise.all([
-    callRetrieve(retrievalText, userLang),
-    anchor
-      ? callRetrieve(anchor, userLang)
-      : Promise.resolve({ answer: '', citations: [], ok: true }),
+  const [qResult, pageContextSnippets, atlas] = await Promise.all([
+    searching,
+    readingPage,
     wantsAtlas
       ? atlasKnowledge(userQuery, userLang, {
           priorQuestions,
@@ -1469,25 +1400,6 @@ export default async function handler(
   /* The index still holds the previous Atlas; its links open nothing. */
   const rawCitations: RawCitation[] = qResult.citations.filter(
     c => typeof c?.url === 'string' && !c.url.includes('/ai-atlas'),
-  );
-
-  /* What the visitor is reading, from the page-anchored search. The page's
-     own chunk is known by its heading; a page the catalog does not list
-     (UXCAT steps) is known by its citation, and then the whole text is used. */
-  const pageChunks = parseChunks(pResult.answer, catalog);
-  const ownChunks = pageChunks.filter(
-    chunk => pageTitle && chunk.pageId === pageTitle.id,
-  );
-  const pageCited = pResult.citations.some(
-    c =>
-      typeof c?.url === 'string' &&
-      pathKey(c.url) === pathKey(pageIdentity.canonicalPath),
-  );
-  const pageContextSnippets = chunksToText(
-    ownChunks.length > 0 ? ownChunks : pageCited ? pageChunks : [],
-    userLang,
-    PAGE_CONTEXT_MAX,
-    PAGE_CONTEXT_MAX,
   );
 
   /* Locale-filter library citations so an EN visitor doesn't see RU

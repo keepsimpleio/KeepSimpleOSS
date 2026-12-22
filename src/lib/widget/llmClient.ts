@@ -37,7 +37,9 @@ export async function askClaudeJson<T>(
         `It must match this JSON Schema:\n${JSON.stringify(schema)}`,
       maxTokens,
       effort: 'low',
-      pollMs: 500,
+      // No answer has landed sooner than three seconds.
+      firstPollMs: 2500,
+      pollMs: 250,
     });
     return parseJsonReply<T>(reply.text);
   } catch (error) {

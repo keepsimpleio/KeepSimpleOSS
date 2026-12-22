@@ -48,6 +48,8 @@ export interface RelayRequest {
   effort?: RelayEffort;
   /** How often the answer is asked for, when a person is waiting on it. */
   pollMs?: number;
+  /** How long to wait before asking for the first time. */
+  firstPollMs?: number;
 }
 
 export interface RelayReply {
@@ -235,8 +237,11 @@ async function collect(
   deadline: number,
 ): Promise<RelayReply | 'lost'> {
   let lastPollError = '';
+  const every = request.pollMs ?? POLL_MS;
+  let wait = request.firstPollMs ?? every;
   while (Date.now() < deadline) {
-    await sleep(request.pollMs ?? POLL_MS);
+    await sleep(wait);
+    wait = every;
     let asked: Response;
     try {
       asked = await fetch(poll, {

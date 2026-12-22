@@ -71,10 +71,13 @@ function checkDailyShare() {
   }
   assert.equal(calls, 31);
   assert.equal(budgetExhausted('b'), false);
-  refundCall('a', new Date().toISOString().slice(0, 10));
-  assert.equal(budgetExhausted('a'), false);
-  recordCall('a');
   for (let i = 0; i < 94; i += 1) recordCall(`other-${i}`);
+  assert.equal(budgetExhausted('b'), true);
+  // A refused turn is given back to the site, not to the address.
+  refundCall(new Date().toISOString().slice(0, 10));
+  assert.equal(budgetExhausted('b'), false);
+  assert.equal(budgetExhausted('a'), true);
+  recordCall('b');
   assert.equal(budgetExhausted('b'), true);
 }
 
@@ -501,6 +504,79 @@ function checkPageIdentity() {
   assert.equal(resolvePageIdentity('/no-such-page').known, false);
 }
 
+async function checkPageText() {
+  const identity = path => ({
+    canonicalPath: path,
+    kind: path === '/uxcore' ? 'project-home' : 'bias-detail',
+    nameEn: 'Page',
+  });
+  const page = { id: 'bias:18', en: 'Framing effect', ru: 'Эффект фрейминга' };
+  let asked = 0;
+  let isUp = false;
+  let isBroken = false;
+  const { pageContext, warmPage } = load(
+    'src/lib/widget/retrieve.ts',
+    {
+      '@lib/widget/catalog': {
+        getCatalog: async () => ({}),
+        titleOfPage: path => (path === '/uxcore/18-framing' ? page : null),
+        parseChunks: () => [
+          { content: 'another page', pageId: 'bias:1' },
+          { content: 'own text', pageId: 'bias:18' },
+        ],
+        chunksToText: chunks => chunks.map(c => c.content).join('|'),
+      },
+      '@lib/widget/pageIdentity': {
+        resolvePageIdentity: url => identity(url),
+      },
+    },
+    {
+      URL,
+      AbortSignal,
+      process: {
+        env: {
+          UXCORE_RAG_BASE_URL: 'http://search',
+          CF_ACCESS_CLIENT_ID: 'a',
+          CF_ACCESS_CLIENT_SECRET: 'b',
+        },
+      },
+      fetch: async () => {
+        asked += 1;
+        if (!isUp) throw Error('down');
+        return {
+          ok: true,
+          json: async () => {
+            if (isBroken) throw SyntaxError('cut short');
+            return { answer: '', citations: [] };
+          },
+        };
+      },
+    },
+  );
+  const known = '/uxcore/18-framing';
+  // A failed read is not kept.
+  assert.equal(await pageContext(identity(known), 'en'), '');
+  isUp = true;
+  // Neither is an answer that does not parse.
+  isBroken = true;
+  assert.equal(await pageContext(identity(known), 'en'), '');
+  isBroken = false;
+  // The opened panel and the first question share one search.
+  const [, text] = await Promise.all([
+    warmPage(known, 'en'),
+    pageContext(identity(known), 'en'),
+  ]);
+  assert.equal(text, 'own text');
+  assert.equal(await pageContext(identity(known), 'en'), 'own text');
+  assert.equal(asked, 3);
+  // An invented address and a page without a text of its own cost nothing.
+  await warmPage('/uxcore/999-invented', 'en');
+  assert.equal(await pageContext(identity('/uxcore'), 'en'), '');
+  assert.equal(asked, 3);
+  assert.equal(await pageContext(identity('/uxcore/999-invented'), 'en'), '');
+  assert.equal(asked, 3);
+}
+
 checkReturnAddress();
 checkKeyTarget();
 checkPageIdentity();
@@ -510,7 +586,7 @@ checkGreetingCap();
 checkIdentity();
 checkMetaTurns();
 checkSiteFacts();
-Promise.all([checkCopilotCards(), checkAtlasKnowledge()]).then(
+Promise.all([checkPageText(), checkCopilotCards(), checkAtlasKnowledge()]).then(
   () =>
     console.log(JSON.stringify({ event: 'site-regressions', status: 'PASS' })),
   error => {
