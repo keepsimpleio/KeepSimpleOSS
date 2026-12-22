@@ -3,6 +3,7 @@ import type { NextApiRequest } from 'next';
 import type { StrapiLibraryEntry } from '@local-types/library/library';
 
 import { opensLibraryAi } from '@lib/library/flags';
+import { sessionJwt } from '@lib/session/server';
 
 /**
  * Who is asking, and do they own the library they are asking about. Every
@@ -22,12 +23,6 @@ const POPULATE = new URLSearchParams({
   'populate[singleShelves][sort][0]': 'order:asc',
   'populate[singleShelves][populate][objects][sort][0]': 'order:asc',
 }).toString();
-
-export const bearer = (req: NextApiRequest): string | null => {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return null;
-  return header.slice(7).trim() || null;
-};
 
 const strapi = async <T>(path: string, token: string): Promise<T | null> => {
   const r = await fetch(`${strapiBase()}${path}`, {
@@ -69,7 +64,7 @@ export async function ownerOfLibrary(
   wording: OwnerWording = {},
   requires: OwnerRequires = {},
 ): Promise<OwnerCheck> {
-  const token = bearer(req);
+  const token = sessionJwt(req);
   if (!token)
     return {
       status: 401,

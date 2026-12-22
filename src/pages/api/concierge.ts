@@ -1,6 +1,4 @@
-import { randomUUID } from 'crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { getToken } from 'next-auth/jwt';
 
 import { clientIp } from '@lib/clientIp';
 import { logTurn, markAuthLink } from '@lib/copilotAnalytics';
@@ -15,6 +13,7 @@ import {
   scrubAny,
   scrubPii,
 } from '@lib/copilotSafety';
+import { accountEmail, ensureSid, threadOf } from '@lib/copilotSession';
 import {
   asksAboutAtlas,
   type AtlasKnowledge,
@@ -67,14 +66,12 @@ type JsonValue =
   | JsonValue[]
   | { [k: string]: JsonValue };
 
-const COOKIE_NAME = 'aux_sid';
 const WINDOW_MS = 10 * 60 * 1000;
 const LIMIT = 20;
 // The session cookie is the caller's to drop, so the address is counted too.
 // Higher than the cookie limit because an office shares one address.
 const IP_LIMIT = 40;
 const SWEEP_AT = 5000;
-const COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
 type Bucket = { count: number; resetAt: number };
 // KNOWN LIMITATION: in-memory rate limiter. Per-instance Map → resets
@@ -87,35 +84,6 @@ const buckets = new Map<string, Bucket>();
 
 const clarifyStreak = new Map<string, number>();
 const CLARIFY_MAX = 1;
-
-function readSession(req: NextApiRequest): string | null {
-  const cookieHeader = req.headers.cookie;
-  if (!cookieHeader) return null;
-  const re = new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`);
-  const match = cookieHeader.match(re);
-  return match ? match[1] : null;
-}
-
-function isHttps(req: NextApiRequest): boolean {
-  const xfp = req.headers['x-forwarded-proto'];
-  const proto = Array.isArray(xfp) ? xfp[0] : xfp;
-  if (proto === 'https') return true;
-  return Boolean(
-    (req.socket as { encrypted?: boolean } | undefined)?.encrypted,
-  );
-}
-
-function ensureSession(req: NextApiRequest, res: NextApiResponse): string {
-  const existing = readSession(req);
-  if (existing) return existing;
-  const sid = randomUUID();
-  const secure = isHttps(req) ? '; Secure' : '';
-  res.setHeader(
-    'Set-Cookie',
-    `${COOKIE_NAME}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}${secure}`,
-  );
-  return sid;
-}
 
 function checkRate(
   key: string,
@@ -1272,7 +1240,7 @@ export default async function handler(
     typeof pageUrl === 'string' && pageUrl.trim() ? pageUrl.trim() : undefined;
   let pageIdentity = resolvePageIdentity(pageUrlRaw);
 
-  const sid = ensureSession(req, res);
+  const sid = ensureSid(req, res);
   const ip = clientIp(req);
   // The address goes first: a refused caller must not open a new bucket for
   // every cookie it invents.
@@ -1487,8 +1455,7 @@ export default async function handler(
   /* Thread id arrives from the widget — survives reloads, bumped on
      CLEAR. Falls back to sid when the widget didn't send one (older
      bundle) so analytics still groups properly. */
-  const threadId =
-    typeof rawThreadId === 'string' && rawThreadId ? rawThreadId : sid;
+  const threadId = threadOf(rawThreadId, sid);
 
   const sendFinal = (result: object) => {
     const payload = { ...result, lang: userLang };
@@ -1540,28 +1507,16 @@ export default async function handler(
         userAgent: ua,
         firstUrl: pageUrlRaw,
       });
-      void (async () => {
-        try {
-          const tok = await getToken({ req });
-          const userId =
-            (tok &&
-              ((tok as Record<string, unknown>).email ||
-                tok.sub ||
-                (tok as Record<string, unknown>).id)) ||
-            null;
-          if (userId && typeof userId === 'string') {
-            markAuthLink({
-              sid,
-              threadId,
-              user: userId.slice(0, 200),
-              pageUrl: pageUrlRaw,
-              pageTitle: pageMeta.title,
-            });
-          }
-        } catch {
-          /* next-auth not configured / token decode failed — silent */
-        }
-      })();
+      void accountEmail(req).then(user => {
+        if (!user) return;
+        markAuthLink({
+          sid,
+          threadId,
+          user,
+          pageUrl: pageUrlRaw,
+          pageTitle: pageMeta.title,
+        });
+      });
     } catch (e) {
       console.warn('[concierge] analytics fan-out failed:', e);
     }

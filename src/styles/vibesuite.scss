@@ -204,3 +204,16 @@ body.darkTheme .vibesuite-root {
     transform: translateY(0);
   }
 }
+
+// Reduced motion: everything on the map arrives at once. A duration near zero
+// rather than none, so the panels still hear their closing animation end.
+@media (prefers-reduced-motion: reduce) {
+  .vibesuite-root,
+  .vibesuite-root *,
+  .vibesuite-root *::before,
+  .vibesuite-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

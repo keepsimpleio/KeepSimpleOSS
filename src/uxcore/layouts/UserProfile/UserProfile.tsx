@@ -1,26 +1,7 @@
-import cn from 'classnames';
-import dynamic from 'next/dynamic';
-import Image from 'next/image';
-import { useRouter } from 'next/router';
-import React, { FC, useContext, useEffect, useRef, useState } from 'react';
-import { resetServerContext } from 'react-beautiful-dnd';
-
-import { TRouter } from '@uxcore/local-types/global';
-
-import useMobile from '@uxcore/hooks/useMobile';
-
-import { isValidEmail } from '@uxcore/lib/uxcat-helpers';
-
 import { getPersonaList } from '@uxcore/api/personas';
 import { updateBackgroundImage, updateCoverImage } from '@uxcore/api/strapi';
 import { sendRef } from '@uxcore/api/uxcat/sendRef';
 import { getUserInfo } from '@uxcore/api/uxcat/users-me';
-
-import decisionTable from '@uxcore/data/decisionTable';
-import uxcatData from '@uxcore/data/uxcat';
-import modalData from '@uxcore/data/uxcat/imageSelectModal';
-import userProfileData from '@uxcore/data/uxcat/userProfile';
-
 import LogInModal from '@uxcore/components/_uxcp/LogInModal';
 import SavedPersonas from '@uxcore/components/_uxcp/SavedPersonas';
 import AccountHeader from '@uxcore/components/AccountHeader';
@@ -32,14 +13,30 @@ import StartTestBtn from '@uxcore/components/StartTestBtn';
 import Statistics from '@uxcore/components/Statistics';
 import Toasts from '@uxcore/components/Toasts';
 import UXCatPageTitle from '@uxcore/components/UXCatPageTitle';
+import decisionTable from '@uxcore/data/decisionTable';
+import uxcatData from '@uxcore/data/uxcat';
+import modalData from '@uxcore/data/uxcat/imageSelectModal';
+import userProfileData from '@uxcore/data/uxcat/userProfile';
+import useMobile from '@uxcore/hooks/useMobile';
+import { isValidEmail } from '@uxcore/lib/uxcat-helpers';
+import { TRouter } from '@uxcore/local-types/global';
+import cn from 'classnames';
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
+import { useRouter } from 'next/router';
+import React, { FC, useContext, useEffect, useRef, useState } from 'react';
+import { resetServerContext } from 'react-beautiful-dnd';
 
 import type { UserProfileProps } from './UserProfile.types';
 
 import styles from './UserProfile.module.scss';
 
-const SelectImageModal = dynamic(() => import('@uxcore/components/SelectImageModal'), {
-  ssr: false,
-});
+const SelectImageModal = dynamic(
+  () => import('@uxcore/components/SelectImageModal'),
+  {
+    ssr: false,
+  },
+);
 
 const UserProfile: FC<UserProfileProps> = ({
   userInfo,
@@ -168,10 +165,7 @@ const UserProfile: FC<UserProfileProps> = ({
   };
 
   useEffect(() => {
-    const token =
-      (typeof window !== undefined && localStorage.getItem('accessToken')) ||
-      localStorage.getItem('googleToken');
-    setToken(token);
+    setToken(localStorage.getItem('accessToken'));
   }, []);
 
   useEffect(() => {

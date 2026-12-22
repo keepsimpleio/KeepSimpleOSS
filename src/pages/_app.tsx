@@ -13,7 +13,8 @@ import useMobile from '@hooks/useMobile';
 import { useIsWidthLessThan } from '@hooks/useScreenSize';
 import useSpinner from '@hooks/useSpinner';
 
-import { authenticate } from '@api/auth';
+import { settleSession } from '@lib/session/client';
+
 import { getMyInfo } from '@api/strapi';
 
 import { GlobalContext } from '@components/Context/GlobalContext';
@@ -39,7 +40,7 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
   const router = useRouter();
   const loadingTimer = useRef(null);
   const [accountData, setAccountData] = useState(null);
-  const [token, setToken] = useState(null);
+  const [, setToken] = useState(null);
   const [uxcatUserInfo, setUxcatUserInfo] = useState<any>(null);
   const [selectedTitle, setSelectedTitle] = useState<string>('');
   const [updatedUsername, setUpdatedUsername] = useState<string>('');
@@ -69,21 +70,8 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
   } = useLongevity();
 
   useEffect(() => {
-    const authenticateUser = async () => {
-      if (session?.user && session.accessToken) {
-        try {
-          await authenticate(token, setAccountData, setToken);
-        } catch (error) {
-          console.error('Authentication failed:', error);
-        }
-      }
-    };
-
-    authenticateUser();
-  }, [session]);
-
-  useEffect(() => {
     const getData = async () => {
+      await settleSession();
       const hasAccessToken = !!localStorage.getItem('accessToken');
       if (!session?.user && !hasAccessToken) return;
       try {

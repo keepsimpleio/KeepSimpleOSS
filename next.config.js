@@ -48,8 +48,10 @@ module.exports = withBundleAnalyzer({
       'https://analytics.administration.ae',
       'https://api.mixpanel.com',
       'https://api-js.mixpanel.com',
-      'https://www.google-analytics.com',
+      // GA4 sends hits to regional hosts (region1.google-analytics.com, ...).
+      'https://*.google-analytics.com',
       'https://*.analytics.google.com',
+      'https://*.googletagmanager.com',
       'https://stats.g.doubleclick.net',
       // Google Ads conversion: modern endpoint www.google.com/ccm/collect.
       'https://www.google.com',
@@ -110,7 +112,7 @@ module.exports = withBundleAnalyzer({
               "default-src 'self'",
               `script-src ${scriptSrc}`,
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://strapi.keepsimple.io https://staging-strapi.keepsimple.io https://www.google-analytics.com https://flagcdn.com https://www.google.com",
+              "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://strapi.keepsimple.io https://staging-strapi.keepsimple.io https://*.google-analytics.com https://*.googletagmanager.com https://flagcdn.com https://www.google.com",
               "font-src 'self' data:",
               `connect-src ${connectSrc}`,
               "frame-ancestors 'none'",

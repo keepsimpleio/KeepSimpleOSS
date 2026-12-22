@@ -1,3 +1,5 @@
+import { accountUrl } from '@lib/session/client';
+
 export const getVibesuite = async (locale: string) => {
   const base = process.env.NEXT_PUBLIC_STRAPI;
   if (!base) return null;
@@ -9,11 +11,17 @@ export const getVibesuite = async (locale: string) => {
     .catch(() => null);
 };
 
-export const updateLearnedSkills = async (learnedSkills: string[]) => {
-  const token: string = localStorage?.getItem('accessToken');
+/** `token` is the session the list was read with: a list opened on one
+ * account must not be saved over another's. */
+export const updateLearnedSkills = async (
+  learnedSkills: string[],
+  token: string | null,
+) => {
   if (!token) return;
 
-  const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/user/learned-skills`;
+  const url = accountUrl(
+    `${process.env.NEXT_PUBLIC_STRAPI}/api/user/learned-skills`,
+  );
   const res = await fetch(url, {
     method: 'PUT',
     headers: {

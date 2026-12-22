@@ -1,7 +1,6 @@
 const ru = {
   logIn: {
     heading: 'Вход',
-    subtitle: 'Выберите один из способов ниже',
     google: 'Войти через Google',
     discord: 'Войти через Discord',
     twitter: 'Войти через X',

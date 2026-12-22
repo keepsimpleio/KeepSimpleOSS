@@ -13,8 +13,10 @@ import type { StoredLibrary, StoredShelf } from '@lib/library/magic/store';
 import {
   callsToday,
   journal,
-  MAGIC_DAILY_CALL_CAP,
   readLibrary,
+  type Reservation,
+  reserveCalls,
+  settleCalls,
   updateLibrary,
 } from '@lib/library/magic/store';
 import { ownerOfLibrary } from '@lib/library/owner';
@@ -37,6 +39,9 @@ import { ownerOfLibrary } from '@lib/library/owner';
  *   roll    one shelf; the standing pick, if any, joins that shelf's exclusions
  *   reroll  the same as roll, kept for older callers
  */
+
+/** The engine asks at most twice for one shelf. */
+const CALLS_PER_ROLL = 2;
 
 interface Body {
   libraryId?: number;
@@ -159,7 +164,16 @@ export default async function handler(
   }
 
   const needsModel = toRun.some(s => s.books.length > 0);
-  if (needsModel && callsToday(stored) >= MAGIC_DAILY_CALL_CAP) {
+  let reservation: Reservation | null = null;
+  if (needsModel) {
+    await updateLibrary(libraryId, current => {
+      const taken = reserveCalls(current, CALLS_PER_ROLL);
+      if (!taken) return current;
+      reservation = taken.reservation;
+      return { ...current, calls: taken.calls };
+    });
+  }
+  if (needsModel && !reservation) {
     await journal({
       outcome: 'capped',
       libraryId,
@@ -218,11 +232,9 @@ export default async function handler(
         updatedAt: now,
       };
     }
-    const day = now.slice(0, 10);
-    const calls = [
-      ...current.calls.filter(at => at.startsWith(day)),
-      ...Array.from({ length: run.calls }, () => now),
-    ];
+    const calls = reservation
+      ? settleCalls(current, reservation, run.calls)
+      : current.calls;
     return { ...current, shelves, calls };
   });
 

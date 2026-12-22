@@ -562,6 +562,24 @@ Husky pre-commit runs lint-staged: ESLint `--fix` on `.ts`/`.tsx`, then Prettier
 - If a pattern in this file conflicts with what you see in the codebase, **this file wins** for new code. Old code stays as-is until touched.
 - If a pattern isn't covered here at all, stop and ask before inventing one.
 
+## Sign-in design passport
+
+One window signs people in everywhere: `src/components/LogIn/LogInPanel`. The
+site header and UX Core open it with their own copy. Never build a second one.
+The name form and the emailed-link pages share its paper, ink and controls.
+
+- Family: sibling of the Settings window. 480px wide, paper texture, square
+  corners, ink `#242424` (white on dark), hairline under the title.
+- Accent: `#b83232` for focus rings and errors, `#ff8a8a` on dark. Provider
+  colours live in the 20px icons only, never on a button's background.
+- Type: Aboreto for titles, Source Serif for the rest, at 14, 16, 20 and 24px.
+- Spacing: 8px between rows, 20px between blocks, controls 44px tall.
+- Motion: colour only, 150ms ease; the window's own 200ms fade. Both off under
+  reduced motion.
+- Scrollbar: the shared Modal's; the window is sized to need none on a laptop.
+- Stability: the error line is always reserved, and the sent and limit notes
+  take the form's height, so the window does not move.
+
 ## Library release gates
 
 Before a Library release, follow `scripts/release/README.md`. Run `yarn check:library`

@@ -75,7 +75,6 @@ const UserProfile: FC<UserProfileProps> = ({
   const handleLogout = useCallback(() => {
     setAccountData(null);
     logout();
-    document.cookie = `accessToken=; path=/; Secure; SameSite=Strict;`;
     setIsDropdownOpen(false);
   }, []);
 

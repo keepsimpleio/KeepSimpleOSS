@@ -1,13 +1,14 @@
 import { TArticle, TLocales } from '@local-types/data';
 
 import { getAccessToken, removeCookie } from '@lib/library/cookie';
+import { accountUrl } from '@lib/session/client';
 
 export const getMyInfo = async () => {
   const token = getAccessToken();
   if (!token) return null;
   try {
     const response = await fetch(
-      `${process.env.NEXT_PUBLIC_STRAPI}/api/users/me`,
+      accountUrl(`${process.env.NEXT_PUBLIC_STRAPI}/api/users/me`),
       {
         headers: { Authorization: `Bearer ${token}` },
       },

@@ -171,14 +171,43 @@ export const callsToday = (library: StoredLibrary): number => {
   return library.calls.filter(at => at.startsWith(day)).length;
 };
 
-/** Today's calls plus the ones a run just made, older days dropped. */
-export const withCalls = (library: StoredLibrary, made: number): string[] => {
-  const now = new Date().toISOString();
-  const day = now.slice(0, 10);
-  return [
-    ...library.calls.filter(at => at.startsWith(day)),
-    ...Array.from({ length: made }, () => now),
-  ];
+/** Calls set aside for a run that is about to start. */
+export interface Reservation {
+  at: string;
+  count: number;
+}
+
+/** Sets a run's calls aside before it starts, so rolls asked for at the same
+ * moment cannot all pass the cap on the same count. Null when the day does
+ * not have that many left. Runs inside updateLibrary. */
+export const reserveCalls = (
+  library: StoredLibrary,
+  count: number,
+): { calls: string[]; reservation: Reservation } | null => {
+  if (callsToday(library) + count > MAGIC_DAILY_CALL_CAP) return null;
+  const at = new Date().toISOString();
+  const day = at.slice(0, 10);
+  return {
+    calls: [
+      ...library.calls.filter(call => call.startsWith(day)),
+      ...Array.from({ length: count }, () => at),
+    ],
+    reservation: { at, count },
+  };
+};
+
+/** The calls with the unused part of a reservation given back. */
+export const settleCalls = (
+  library: StoredLibrary,
+  { at, count }: Reservation,
+  made: number,
+): string[] => {
+  let unused = Math.max(0, count - made);
+  return library.calls.filter(call => {
+    if (call !== at || unused === 0) return true;
+    unused -= 1;
+    return false;
+  });
 };
 
 export interface JournalLine {

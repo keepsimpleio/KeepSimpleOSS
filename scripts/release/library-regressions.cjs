@@ -224,10 +224,55 @@ async function checkPickStore() {
   await store(failing('ENOENT')).updateLibrary(1, library => library);
   assert.equal(written.length, 1);
 }
+/** Rolls asked for at the same moment cannot pass the day's cap together. */
+async function checkDailyCalls() {
+  let file = '{"libraries":{}}';
+  let next = '';
+  const { updateLibrary, reserveCalls, settleCalls, callsToday, readLibrary } =
+    load(
+      'src/lib/library/magic/store.ts',
+      {
+        path,
+        fs: {
+          promises: {
+            readFile: async () => file,
+            mkdir: async () => {},
+            writeFile: async (_, text) => (next = text),
+            rename: async () => (file = next),
+            appendFile: async () => {},
+          },
+        },
+      },
+      { process: { cwd: () => '/x', pid: 1 }, Date, JSON },
+    );
+  const held = [];
+  await Promise.all(
+    Array.from({ length: 40 }, () =>
+      updateLibrary(1, library => {
+        const taken = reserveCalls(library, 2);
+        if (!taken) return library;
+        held.push(taken.reservation);
+        return { ...library, calls: taken.calls };
+      }),
+    ),
+  );
+  assert.equal(held.length, 30);
+  assert.equal(callsToday(await readLibrary(1)), 60);
+  await updateLibrary(1, library => ({
+    ...library,
+    calls: settleCalls(library, held[0], 1),
+  }));
+  await updateLibrary(1, library => ({
+    ...library,
+    calls: settleCalls(library, held[1], 2),
+  }));
+  assert.equal(callsToday(await readLibrary(1)), 59);
+}
 async function main() {
   checkNoteHtml();
   checkRollLanding();
   await checkPickStore();
+  await checkDailyCalls();
   for (const [desktop, touch, expected] of [
     [false, true, false],
     [true, true, false],
