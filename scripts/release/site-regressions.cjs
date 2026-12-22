@@ -677,6 +677,38 @@ async function checkCopilotEvents() {
   assert.equal((await send({ kind: 'nav' })).code, 204);
 }
 
+// Analytics collectors the browser must be allowed to reach. A blocked one
+// fails silently: the site works and the visitor is never counted.
+async function checkAnalyticsHosts() {
+  const [{ headers }] = (
+    await require('../../next.config.js').headers()
+  ).filter(rule => rule.headers.some(h => h.key === 'Content-Security-Policy'));
+  const policy = headers.find(h => h.key === 'Content-Security-Policy').value;
+  const allows = (directive, host) =>
+    policy
+      .split(';')
+      .map(part => part.trim().split(/\s+/))
+      .find(([name]) => name === directive)
+      .some(source =>
+        source.startsWith('https://*.')
+          ? host.endsWith(source.slice('https://*'.length))
+          : source === `https://${host}`,
+      );
+  for (const host of [
+    'analytics.google.com',
+    'region1.analytics.google.com',
+    'www.google-analytics.com',
+    'region1.google-analytics.com',
+    'analytics.administration.ae',
+  ])
+    assert.ok(allows('connect-src', host), `connect-src blocks ${host}`);
+  for (const host of [
+    'www.googletagmanager.com',
+    'analytics.administration.ae',
+  ])
+    assert.ok(allows('script-src', host), `script-src blocks ${host}`);
+}
+
 checkReturnAddress();
 checkKeyTarget();
 checkPageIdentity();
@@ -687,6 +719,7 @@ checkIdentity();
 checkMetaTurns();
 checkSiteFacts();
 Promise.all([
+  checkAnalyticsHosts(),
   checkPageText(),
   checkCopilotCards(),
   checkAtlasKnowledge(),

@@ -51,6 +51,9 @@ module.exports = withBundleAnalyzer({
       // GA4 sends hits to regional hosts (region1.google-analytics.com, ...).
       'https://*.google-analytics.com',
       'https://*.analytics.google.com',
+      // Visitors outside the EU report to the bare host, which the wildcard
+      // above does not cover.
+      'https://analytics.google.com',
       'https://*.googletagmanager.com',
       'https://stats.g.doubleclick.net',
       // Google Ads conversion: modern endpoint www.google.com/ccm/collect.
