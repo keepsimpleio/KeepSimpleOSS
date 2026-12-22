@@ -252,6 +252,11 @@ async function main() {
     401,
   );
   const own = as(first.body.session);
+  const elsewhere = await ask('/api/account/cms/personas/4', {
+    method: 'DELETE',
+    headers: { ...own, Origin: 'https://elsewhere.example' },
+  });
+  assert.equal(elsewhere.status, 403);
   await refused('/api/account/cms/auth/google/callback', own, 404);
   await refused('/api/account/cms/AUTH/local', own, 404);
   await refused('/api/account/cms/users/%2e%2e%2f..%2fadmin', own, 404);

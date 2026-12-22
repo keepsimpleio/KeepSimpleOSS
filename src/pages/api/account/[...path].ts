@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 
-import { sessionJwt } from '@lib/session/server';
+import { isSameOrigin, sessionJwt } from '@lib/session/server';
 
 /**
  * /api/account/cms/<path>    -> the CMS, /api/<path>
@@ -69,6 +69,9 @@ export default async function handler(
   if (!METHODS.includes(req.method ?? '')) {
     res.setHeader('Allow', METHODS.join(', '));
     return refuse(req, res, 405, 'Method not allowed');
+  }
+  if (req.method !== 'GET' && !isSameOrigin(req)) {
+    return refuse(req, res, 403, 'Forbidden');
   }
   const jwt = sessionJwt(req);
   if (!jwt) return refuse(req, res, 401, 'Sign in again');
