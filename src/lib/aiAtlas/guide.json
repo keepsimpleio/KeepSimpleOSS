@@ -405,9 +405,9 @@
     {
       "id": "notify",
       "title": "Notification to me",
-      "text": "Arena outcomes, Reception flags and lines forwarded to a human reach me on Telegram.",
+      "text": "Reception flags and lines forwarded to a human reach me on Telegram.",
       "detail": [
-        "Telegram carries Arena outcomes and forwarded messages to me. Reception returns a task's result to the private chat that asked. Forwarding from the browser still needs an open tab.",
+        "Telegram carries forwarded messages to me. Reception returns a task's result to the private chat that asked. Forwarding from the browser still needs an open tab.",
         "Reception shows execution and delivery as two facts. Execution ending makes the result available; delivery is confirmed by the courier's record only. Accepting it is my call."
       ]
     },

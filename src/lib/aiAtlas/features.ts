@@ -267,7 +267,7 @@ const features: Record<string, string[]> = {
   ],
   // card: Notification to me
   notify: [
-    'Telegram is where the system reaches me. Watcher failures, Arena outcomes and lines an agent forwards to a human land there. Reception takes a task from a person I granted access and returns the result to their private chat.',
+    'Telegram is where the system reaches me. Watcher failures and lines an agent forwards to a human land there. Reception takes a task from a person I granted access and returns the result to their private chat.',
     'Reception shows execution and delivery as two facts. The task finishing makes the result available; delivery is confirmed only by the courier’s record. Accepting it is my call.',
   ],
   // TILE: Conversation history

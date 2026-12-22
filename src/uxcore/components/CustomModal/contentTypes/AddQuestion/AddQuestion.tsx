@@ -30,6 +30,7 @@ const AddQuestion: FC<TAddQuestion> = ({ closeModal, tags }) => {
     question: true,
     email: true,
   });
+  const [isFailed, setIsFailed] = useState(false);
 
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -80,13 +81,17 @@ const AddQuestion: FC<TAddQuestion> = ({ closeModal, tags }) => {
 
   const handleSubmit = useCallback(async () => {
     setIsVisible(true);
+    setIsFailed(false);
     try {
       await addQuestionRequest(selectedTags, question, name, email);
     } catch (err) {
-      console.log('error');
+      console.error('Question was not sent:', err);
+      setIsFailed(true);
+      return;
+    } finally {
+      setIsVisible(false);
     }
     togglePopupVisibiity();
-    setIsVisible(false);
     closeModal();
   }, [
     question,
@@ -113,6 +118,7 @@ const AddQuestion: FC<TAddQuestion> = ({ closeModal, tags }) => {
     emailError,
     cancelButtonLabel,
     submitButtonLabel,
+    submitError,
   } = addQuestionData[locale];
 
   const isSubmitDisabled =
@@ -165,6 +171,11 @@ const AddQuestion: FC<TAddQuestion> = ({ closeModal, tags }) => {
         onChange={v => handleChange(v, 'email')}
       />
       <div className={styles.Footer}>
+        {isFailed && (
+          <p className={styles.SubmitError} role="alert">
+            {submitError}
+          </p>
+        )}
         <div className={styles.Buttons}>
           <Button label={cancelButtonLabel} onClick={closeModal} />
           <Button

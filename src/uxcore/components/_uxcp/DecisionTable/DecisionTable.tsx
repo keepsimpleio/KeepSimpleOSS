@@ -1,3 +1,23 @@
+import Checkmark from '@uxcore/assets/icons/Checkmark';
+import ExportIcon from '@uxcore/assets/icons/ExportIcon';
+import FullScreenIcon from '@uxcore/assets/icons/FullScreenIcon';
+import InfoIcon from '@uxcore/assets/icons/InfoIcon';
+import PictureIcon from '@uxcore/assets/icons/PictureIcon';
+import DecisionTableModal from '@uxcore/components/_uxcp/DecisionTableModal/DecisionTableModal';
+import LogInModal from '@uxcore/components/_uxcp/LogInModal';
+import Pagination from '@uxcore/components/_uxcp/Pagination';
+import PersonaListIsFullModal from '@uxcore/components/_uxcp/PersonaListIsFullModal';
+import TabHeader from '@uxcore/components/_uxcp/TabHeader/TabHeader';
+import Table from '@uxcore/components/_uxcp/Table/Table';
+import Button from '@uxcore/components/Button';
+import ContentParser from '@uxcore/components/ContentParser';
+import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
+import Modal from '@uxcore/components/Modal';
+import Tooltip from '@uxcore/components/Tooltip';
+import decisionTable from '@uxcore/data/decisionTable';
+import placeholderText from '@uxcore/data/decisionTable/placeholder';
+import useMobile from '@uxcore/hooks/useMobile';
+import { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
 import html2canvas from 'html2canvas';
 import Image from 'next/image';
@@ -11,31 +31,6 @@ import React, {
   useRef,
   useState,
 } from 'react';
-
-import { TRouter } from '@uxcore/local-types/global';
-
-import useMobile from '@uxcore/hooks/useMobile';
-
-import decisionTable from '@uxcore/data/decisionTable';
-import placeholderText from '@uxcore/data/decisionTable/placeholder';
-
-import Checkmark from '@uxcore/assets/icons/Checkmark';
-import ExportIcon from '@uxcore/assets/icons/ExportIcon';
-import FullScreenIcon from '@uxcore/assets/icons/FullScreenIcon';
-import InfoIcon from '@uxcore/assets/icons/InfoIcon';
-import PictureIcon from '@uxcore/assets/icons/PictureIcon';
-
-import DecisionTableModal from '@uxcore/components/_uxcp/DecisionTableModal/DecisionTableModal';
-import LogInModal from '@uxcore/components/_uxcp/LogInModal';
-import Pagination from '@uxcore/components/_uxcp/Pagination';
-import PersonaListIsFullModal from '@uxcore/components/_uxcp/PersonaListIsFullModal';
-import TabHeader from '@uxcore/components/_uxcp/TabHeader/TabHeader';
-import Table from '@uxcore/components/_uxcp/Table/Table';
-import Button from '@uxcore/components/Button';
-import ContentParser from '@uxcore/components/ContentParser';
-import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
-import Modal from '@uxcore/components/Modal';
-import Tooltip from '@uxcore/components/Tooltip';
 
 import styles from './DecisionTable.module.scss';
 
@@ -144,7 +139,6 @@ const DecisionTable: FC<DecisionTableProps> = ({
     addBiasToUseIt,
     iUnderstandBtn,
     placeHolderTxt,
-    pleaseInputName,
   } = decisionTable[locale];
 
   const itemPerPage = 4;
@@ -267,7 +261,7 @@ const DecisionTable: FC<DecisionTableProps> = ({
 
   useEffect(() => {
     if (errorMessage.length) {
-      setError(pleaseInputName);
+      setError(errorMessage);
     }
   }, [locale, errorMessage]);
 

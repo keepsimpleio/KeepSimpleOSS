@@ -8,6 +8,7 @@ const en = {
   info2: `or via email`,
   cancelButtonLabel: `Cancel`,
   submitButtonLabel: `Submit`,
+  submitError: 'Something went wrong. Please try again.',
 };
 
 export default en;

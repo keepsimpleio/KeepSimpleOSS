@@ -383,11 +383,17 @@ export default async function handler(
   }
 
   rolling.add(libraryId);
-  stored = await updateLibrary(libraryId, current => ({
-    ...current,
-    rollingSince: new Date().toISOString(),
-    rollNote: null,
-  }));
+  try {
+    stored = await updateLibrary(libraryId, current => ({
+      ...current,
+      rollingSince: new Date().toISOString(),
+      rollNote: null,
+    }));
+  } catch (error) {
+    // No roll began, so the marker must not outlive this request.
+    rolling.delete(libraryId);
+    throw error;
+  }
   await journal({
     mechanism: MECHANISM,
     outcome: 'started',
@@ -551,11 +557,13 @@ async function stockTheBoard(request: StockRequest): Promise<void> {
       })),
     });
   } catch (error) {
+    // The store itself may be what failed; the journal line below still has
+    // to land, and a rejection here would have nobody to catch it.
     await updateLibrary(libraryId, current => ({
       ...current,
       rollingSince: null,
       rollNote: 'The roll did not go through. Try again.',
-    }));
+    })).catch(() => undefined);
     await journal({
       mechanism: MECHANISM,
       outcome: 'crashed',

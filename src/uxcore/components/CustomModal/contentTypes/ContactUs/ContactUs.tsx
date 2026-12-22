@@ -26,6 +26,7 @@ const ContactUs: FC<TContactUs> = ({ closeModal }) => {
     feedback: true,
     email: true,
   });
+  const [isFailed, setIsFailed] = useState(false);
 
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -55,17 +56,21 @@ const ContactUs: FC<TContactUs> = ({ closeModal }) => {
 
   const handleSubmit = useCallback(async () => {
     setIsVisible(true);
+    setIsFailed(false);
 
     try {
       await contactUsRequest(feedback, email);
     } catch (err) {
-      console.log('error');
+      console.error('Feedback was not sent:', err);
+      setIsFailed(true);
+      return;
+    } finally {
+      setIsVisible(false);
     }
 
     togglePopupVisibiity();
-    setIsVisible(false);
     closeModal();
-  }, [feedback, email, setIsVisible]);
+  }, [feedback, email, setIsVisible, togglePopupVisibiity, closeModal]);
 
   const {
     feedbackLabel,
@@ -77,6 +82,7 @@ const ContactUs: FC<TContactUs> = ({ closeModal }) => {
     info2,
     cancelButtonLabel,
     submitButtonLabel,
+    submitError,
   } = contactUsData[locale];
 
   const isSubmitDisabled = Object.values(isValid).includes(false) || !feedback;
@@ -125,6 +131,11 @@ const ContactUs: FC<TContactUs> = ({ closeModal }) => {
             )
           </span>
         </div>
+        {isFailed && (
+          <p className={styles.SubmitError} role="alert">
+            {submitError}
+          </p>
+        )}
         <div className={styles.Buttons}>
           <Button label={cancelButtonLabel} onClick={closeModal} />
           <Button

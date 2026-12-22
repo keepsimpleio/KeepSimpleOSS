@@ -70,7 +70,85 @@ function scan(dir) {
     }
   }
 }
+function checkNoteHtml() {
+  const { noteToSafeHtml: note } = load(
+    'src/lib/library/noteHtml.ts',
+    {},
+    { URL },
+  );
+  const rel = 'target="_blank" rel="noopener noreferrer"';
+  // The editor's own link, with an ampersand in the address.
+  const stored = `See <a href="https://e.com/?a=1&amp;b=2" ${rel}>this &amp; that</a><br />next`;
+  assert.equal(note(stored), stored);
+  assert.equal(note('a &amp; b & c &lt;i&gt;'), 'a &amp; b &amp; c &lt;i&gt;');
+  assert.equal(note('one\ntwo'), 'one<br />two');
+  assert.equal(note('2 < 3 and 4 > 1'), '2 &lt; 3 and 4 &gt; 1');
+  assert.equal(note('<strong>open'), '<strong>open</strong>');
+  assert.equal(
+    note('<a href=https://e.com/a>w</a>'),
+    `<a href="https://e.com/a" ${rel}>w</a>`,
+  );
+  assert.equal(note('text</p></div>x'), 'text<br />x');
+  assert.equal(note('<a href="javascript:alert(1)">word</a>'), 'word');
+  assert.equal(note('<p onclick="x()">hi</p>'), '<p>hi</p>');
+  for (const hostile of [
+    '<script>alert(1)</script>',
+    '<img src=x onerror=alert(1)>',
+    '<a href="https://e.com/"onmouseover="x()">y</a>',
+    `<a href='https://e.com/" onmouseover="x()'>y</a>`,
+    '<svg/onload=alert(1)>',
+    '<<script>script>alert(1)<</script>/script>',
+    '<a href="https://e.com/&quot; onmouseover=&quot;x()">y</a>',
+    '<p <img src=x onerror=alert(1)>>',
+  ]) {
+    const left = note(hostile)
+      .replace(new RegExp(`<a href="[^"<>]*" ${rel}>`, 'g'), '')
+      .replace(/<\/?(p|strong|em|s|b|i|strike|del|a)>|<br \/>/g, '');
+    assert.ok(!/[<>]/.test(left), `${hostile} -> ${note(hostile)}`);
+  }
+}
+async function checkPickStore() {
+  const written = [];
+  const store = readFile =>
+    load(
+      'src/lib/library/magic/store.ts',
+      {
+        path,
+        fs: {
+          promises: {
+            readFile,
+            mkdir: async () => {},
+            writeFile: async (file, text) => written.push(text),
+            rename: async () => {},
+            appendFile: async () => {},
+          },
+        },
+      },
+      { process: { cwd: () => '/x', pid: 1 }, Date, JSON },
+    );
+  const failing = code => async () => {
+    throw Object.assign(Error(code), { code });
+  };
+  // A store that cannot be read must never be replaced by an empty one.
+  for (const read of [
+    failing('EIO'),
+    failing('EMFILE'),
+    async () => '',
+    async () => '{"libraries":',
+    async () => 'null',
+    async () => '{}',
+  ]) {
+    await assert.rejects(() =>
+      store(read).updateLibrary(1, library => library),
+    );
+  }
+  assert.equal(written.length, 0);
+  await store(failing('ENOENT')).updateLibrary(1, library => library);
+  assert.equal(written.length, 1);
+}
 async function main() {
+  checkNoteHtml();
+  await checkPickStore();
   for (const [desktop, touch, expected] of [
     [false, true, false],
     [true, true, false],

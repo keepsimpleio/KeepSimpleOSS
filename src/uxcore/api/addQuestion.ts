@@ -10,9 +10,13 @@ export const addQuestionRequest = async (
 
   const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/new-questions`;
 
-  return await fetch(url, {
+  const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
-  }).then(data => data.json());
+  });
+  if (!response.ok) {
+    throw new Error(`Question request failed with status ${response.status}.`);
+  }
+  return await response.json();
 };

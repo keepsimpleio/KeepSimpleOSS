@@ -1,5 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 
+import { clientIp } from '../../lib/clientIp';
+import { budgetExhausted, takeGreeting } from '../../lib/copilotSafety';
 import { askClaudeJson, claudeConfigured } from '../../lib/widget/llmClient';
 import {
   formatPageIdentity,
@@ -30,13 +32,6 @@ const RATE_WINDOW_MS = 60 * 60 * 1000;
 const RATE_SWEEP_AT = 5000;
 const ipHits = new Map<string, number[]>();
 
-function clientIp(req: NextApiRequest): string {
-  const xff = req.headers['x-forwarded-for'];
-  const raw = Array.isArray(xff) ? xff[0] : xff;
-  if (raw && raw.trim()) return raw.split(',')[0].trim();
-  return req.socket?.remoteAddress ?? 'unknown';
-}
-
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
   const cutoff = now - RATE_WINDOW_MS;
@@ -57,6 +52,7 @@ function isRateLimited(ip: string): boolean {
   return false;
 }
 
+const MAX_URL_LEN = 2000;
 const MAX_TITLE_LEN = 300;
 const MAX_PREV_LEN = 2000;
 function clampLen(s: string | undefined, max: number): string {
@@ -248,8 +244,13 @@ export default async function handler(
     return res.status(200).json({ text: '' });
   }
 
-  if (isRateLimited(clientIp(req))) {
+  const ip = clientIp(req);
+  if (isRateLimited(ip)) {
     return res.status(429).json({ text: '' });
+  }
+  // A greeting is optional, so it goes quiet once the day's budget is spent.
+  if (budgetExhausted(ip)) {
+    return res.status(200).json({ text: '' });
   }
 
   const { url, title, prevQuery, prevAnswer, lang, mode } = (req.body ??
@@ -262,7 +263,7 @@ export default async function handler(
     mode?: string;
   };
 
-  if (!url) {
+  if (!url || typeof url !== 'string' || url.length > MAX_URL_LEN) {
     return res.status(400).json({ error: 'url_required' });
   }
 
@@ -293,6 +294,10 @@ export default async function handler(
     `User came from query: ${safePrevQuery || '—'}`,
     `Prior bot answer: ${safePrevAnswer || '—'}`,
   ].join('\n');
+
+  if (!takeGreeting()) {
+    return res.status(200).json({ text: '' });
+  }
 
   const result = await callClaude(system, userMsg);
   const text = (result?.text ?? '').trim();

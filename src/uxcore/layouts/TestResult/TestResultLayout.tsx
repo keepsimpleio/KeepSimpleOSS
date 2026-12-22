@@ -280,7 +280,7 @@ const TestResultLayout: FC<TestResultLayoutProps> = ({
                         const slug = {
                           en: uxcgQuestion?.slugEn,
                           ru: uxcgQuestion?.slugRu,
-                          hy: uxcgQuestion?.slugEn,
+                          hy: uxcgQuestion?.slugHy,
                         };
                         return (
                           <a

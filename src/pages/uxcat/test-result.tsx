@@ -1,7 +1,26 @@
-import { GetServerSideProps } from 'next';
-import { useRouter } from 'next/router';
-import React, { FC, useContext, useEffect, useState } from 'react';
-
+import { getStrapiQuestions } from '@uxcore/api/questions';
+import { UXCatConfigs } from '@uxcore/api/uxcat/configs';
+import { getAchievement } from '@uxcore/api/uxcat/get-achievement';
+import { getAllAchievements } from '@uxcore/api/uxcat/get-all-achievements';
+import { getLevels } from '@uxcore/api/uxcat/get-levels';
+import { getNotifications } from '@uxcore/api/uxcat/get-notifications';
+import { getUXCatLastTest } from '@uxcore/api/uxcat/last-test';
+import { getUserInfo } from '@uxcore/api/uxcat/users-me';
+import { getUXCatData } from '@uxcore/api/uxcat/uxcat';
+import CongratsModal from '@uxcore/components/CongratsModal';
+import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
+import SeoGenerator from '@uxcore/components/SeoGenerator';
+import Spinner from '@uxcore/components/Spinner';
+import uxcatData from '@uxcore/data/uxcat';
+import CalculatingResults from '@uxcore/layouts/CalculatingResults';
+import TestResultLayout from '@uxcore/layouts/TestResult';
+import { mergeBiasesLocalization } from '@uxcore/lib/helpers';
+import {
+  cleanTitle,
+  formatDate,
+  getNotifiedAchievements,
+  getPassedLevels,
+} from '@uxcore/lib/uxcat-helpers';
 import { StrapiBiasType } from '@uxcore/local-types/data';
 import { TRouter } from '@uxcore/local-types/global';
 import {
@@ -11,33 +30,9 @@ import {
   UXCatDataTypes,
   uxCatLevels,
 } from '@uxcore/local-types/uxcat-types/types';
-
-import { mergeBiasesLocalization } from '@uxcore/lib/helpers';
-import {
-  cleanTitle,
-  formatDate,
-  getNotifiedAchievements,
-  getPassedLevels,
-} from '@uxcore/lib/uxcat-helpers';
-
-import { UXCatConfigs } from '@uxcore/api/uxcat/configs';
-import { getAchievement } from '@uxcore/api/uxcat/get-achievement';
-import { getAllAchievements } from '@uxcore/api/uxcat/get-all-achievements';
-import { getLevels } from '@uxcore/api/uxcat/get-levels';
-import { getNotifications } from '@uxcore/api/uxcat/get-notifications';
-import { getUXCatLastTest } from '@uxcore/api/uxcat/last-test';
-import { getUserInfo } from '@uxcore/api/uxcat/users-me';
-import { getUXCatData } from '@uxcore/api/uxcat/uxcat';
-
-import uxcatData from '@uxcore/data/uxcat';
-
-import CongratsModal from '@uxcore/components/CongratsModal';
-import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
-import SeoGenerator from '@uxcore/components/SeoGenerator';
-import Spinner from '@uxcore/components/Spinner';
-
-import CalculatingResults from '@uxcore/layouts/CalculatingResults';
-import TestResultLayout from '@uxcore/layouts/TestResult';
+import { GetServerSideProps } from 'next';
+import { useRouter } from 'next/router';
+import React, { FC, useContext, useEffect, useState } from 'react';
 
 type TestResultProps = {
   userInfo: UserTypes[];
@@ -46,6 +41,16 @@ type TestResultProps = {
   achievements: AchievementsTypes[];
   uxcatStrapiData: UXCatDataTypes;
   killSwitcher: boolean;
+  uxcgLinks: UxcgLink[];
+};
+
+type UxcgLink = {
+  number: number;
+  titleEn: string;
+  titleRu: string;
+  slugEn: string;
+  slugRu: string;
+  slugHy: string;
 };
 
 type matchingIncorrectListType = {
@@ -59,10 +64,11 @@ const TestResult: FC<TestResultProps> = ({
   uxcatStrapiData,
   achievements,
   killSwitcher,
+  uxcgLinks,
 }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
-  const { uxCoreData, uxcgData, accountData } = useContext(GlobalContext);
+  const { uxCoreData, accountData } = useContext(GlobalContext);
   const [userInfo, setUserInfo] = useState<UserTypes | null>(null);
   const [randomQuestionsIds, setRandomQuestionsIds] = useState([]);
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -289,7 +295,8 @@ const TestResult: FC<TestResultProps> = ({
     matchingIncorrectList: matchingIncorrectListType[],
   ) => {
     return matchingIncorrectList?.map((item: matchingIncorrectListType) => {
-      const parsedIds = JSON.parse(item.mentionedQuestionsIds) as number[];
+      const parsedIds: number[] =
+        JSON.parse(item.mentionedQuestionsIds || '[]') ?? [];
       return {
         titleEn: item.titleEn,
         titleRu: item.titleRu,
@@ -303,12 +310,15 @@ const TestResult: FC<TestResultProps> = ({
     biasList,
   );
 
-  const getRecommendedReadingFromUXCG = (id: number) => {
-    return uxcgData && uxcgData.find(item => item.number === id);
-  };
-  const uxcgRecommendedReading = randomQuestionsIds.map(item =>
-    getRecommendedReadingFromUXCG(item.recommendedReadingId),
-  );
+  const linkSlug = { en: 'slugEn', ru: 'slugRu', hy: 'slugHy' };
+  const uxcgRecommendedReading = randomQuestionsIds
+    .map(item =>
+      uxcgLinks.find(
+        ({ number }) => number === Number(item.recommendedReadingId),
+      ),
+    )
+    // A question with no page in this language has nowhere to link to.
+    .filter(link => link?.[linkSlug[locale]]);
 
   const mergedIncorrectQuestions =
     testResult?.testSummary?.incorrectQuestions?.map(question => {
@@ -439,6 +449,31 @@ const TestResult: FC<TestResultProps> = ({
 
 export default TestResult;
 
+// Only what the reading list draws. The result page must open even when the
+// questions cannot be read, so a failure leaves the list empty.
+const getUxcgLinks = async (): Promise<UxcgLink[]> => {
+  try {
+    const { en, ru, hy } = await getStrapiQuestions();
+    const inLanguage = (list, number: number) =>
+      list.find(item => Number(item.attributes.number) === number)?.attributes;
+    return en.map(({ attributes }) => {
+      const number = Number(attributes.number);
+      const russian = inLanguage(ru, number);
+      return {
+        number,
+        titleEn: attributes.title ?? '',
+        titleRu: russian?.title ?? '',
+        slugEn: attributes.slug ?? '',
+        slugRu: russian?.slug ?? '',
+        slugHy: inLanguage(hy, number)?.slug ?? '',
+      };
+    });
+  } catch (err) {
+    console.error('Questions for the reading list were not read:', err);
+    return [];
+  }
+};
+
 export const getServerSideProps: GetServerSideProps = async context => {
   const uxcatStrapiData = await getUXCatData();
   const configs = await UXCatConfigs();
@@ -456,6 +491,7 @@ export const getServerSideProps: GetServerSideProps = async context => {
       achievements,
       uxcatStrapiData,
       killSwitcher,
+      uxcgLinks: await getUxcgLinks(),
     },
   };
 };

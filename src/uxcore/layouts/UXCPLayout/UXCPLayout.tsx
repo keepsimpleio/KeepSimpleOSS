@@ -105,6 +105,8 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
   >([]);
   const [selectedStage, setSelectedStage] = useState<number | null>(null);
   const [selectedBiasesDetails, setSelectedBiasesDetails] = useState([]);
+  const latestDetails = useRef(selectedBiasesDetails);
+  latestDetails.current = selectedBiasesDetails;
   const [isChangesUnsaved, setIsChangesUnsaved] = useState('default state');
   const [removableBiasId, setRemovableBiasId] = useState<number | undefined>();
   const [biasWillBeRemoved, setBiasWillBeRemoved] = useState<string | null>(
@@ -226,12 +228,15 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
 
       if (localisedSelectedBiases && localisedSelectedBiases.length > 0) {
         biasesToSet = biases.filter(persona =>
-          localisedSelectedBiases.some(bias => bias._id === persona._id),
+          localisedSelectedBiases.some(bias => bias.number === persona.number),
         );
       } else {
-        biasesToSet = biases.filter(persona =>
-          personaDecisionTable?.some(bias => bias._id === persona._id),
-        );
+        // In the order the owner saved them. A row's `id` is the bias number,
+        // the same in every language; its `_id` belongs to the language the
+        // persona was saved in.
+        biasesToSet = (personaDecisionTable ?? [])
+          .map(row => biases.find(({ number }) => number === row.id))
+          .filter(Boolean);
       }
       setSelectedBiases(biasesToSet);
     } else {
@@ -301,7 +306,30 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
     localStorage.removeItem('temporaryBias');
   }
 
-  const saveDecisionTableData = () => {
+  // A saved row whose bias the catalog did not return is not drawn, so it is
+  // carried through the save as it was instead of being dropped by it.
+  const rowsToSave = [
+    ...selectedBiasesDetails,
+    ...(personaDecisionTable ?? []).filter(
+      row => !biases.some(({ number }) => number === row.id),
+    ),
+  ];
+
+  // An edit made while the request was on its way is still unsaved.
+  const markSaved = (sent: typeof selectedBiasesDetails) => {
+    if (latestDetails.current !== sent) return;
+    setIsChangesUnsaved('saved');
+    setSaved(true);
+  };
+
+  // The visitor's own change to the list of biases, as opposed to the list
+  // being filled from the link or from the saved persona.
+  const changeSelection: typeof setSelectedBiases = next => {
+    setSelectedBiases(next);
+    if (isSinglePersona) setIsChangesUnsaved('unsaved');
+  };
+
+  const saveDecisionTableData = async () => {
     if (findMatchingPersonaName) {
       setPersonaExistWarning(true);
       return;
@@ -310,24 +338,36 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
       setErrorMessage(pleaseInputName);
       return;
     }
+    // Without the list a persona that already exists would be created again.
+    if (!Array.isArray(personas)) {
+      setErrorMessage('');
+      const list = await getPersonaList();
+      if (!Array.isArray(list)) {
+        setErrorMessage(saveFailed);
+        return;
+      }
+      setPersonas(list);
+      if (list.some(persona => persona.name === personaName)) {
+        setPersonaExistWarning(true);
+        return;
+      }
+    }
     if (personaName && personaName.trim() !== '') {
       setErrorMessage('');
       // Confirm "saved" only after the request lands: an optimistic flag
       // would tell the user their persona is safe when it never reached
       // the server.
-      addPersona(
-        personaName,
-        JSON.stringify(selectedBiasesDetails),
-        accountData?.username,
-      )
+      addPersona(personaName, JSON.stringify(rowsToSave), accountData?.username)
         .then(() => {
-          setSaved(true);
-          setIsChangesUnsaved('saved');
+          markSaved(selectedBiasesDetails);
           setFirstSaveClick(true);
           fetchData();
           clearLocalStorageItems();
           setTimeout(() => {
             setSaved(false);
+            // Left on, it would let the next save overwrite another persona
+            // without asking.
+            setFirstSaveClick(false);
           }, 2000);
         })
         .catch(err => {
@@ -345,14 +385,13 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
       updatePersona(
         findMatchingPersonaName.id,
         findMatchingPersonaName.name,
-        JSON.stringify(selectedBiasesDetails),
+        JSON.stringify(rowsToSave),
         accountData?.username,
       )
         .then(() => {
           clearLocalStorageItems();
           setPersonaExistWarning(false);
-          setSaved(true);
-          setIsChangesUnsaved('saved');
+          markSaved(selectedBiasesDetails);
           setTimeout(() => {
             setSaved(false);
           }, 2000);
@@ -393,17 +432,14 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
   };
 
   useEffect(() => {
-    let newDetails = [];
-    if (personaDecisionTable) {
-      setSelectedBiasesDetails(personaDecisionTable);
-    } else {
-      newDetails = mergeSelectedBiasesWithDetails(
-        allLangBiases[locale],
-        selectedBiases,
-        selectedBiasesDetails,
-      );
-      setSelectedBiasesDetails(newDetails);
-    }
+    // The saved table fills a row until the owner edits it; what stands on
+    // screen always wins over what was saved.
+    setSelectedBiasesDetails(
+      mergeSelectedBiasesWithDetails(allLangBiases[locale], selectedBiases, [
+        ...(personaDecisionTable ?? []),
+        ...selectedBiasesDetails,
+      ]),
+    );
   }, [
     biases,
     selectedBiases,
@@ -435,7 +471,7 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
         window.removeEventListener('beforeunload', handleBeforeUnload);
       };
     }
-  }, [selectedBiasesDetails]);
+  }, [accountData, isChangesUnsaved]);
 
   useEffect(() => {
     const handleBeforeUnload = () => {
@@ -486,7 +522,11 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
               setPersonaName(countryName);
               requestAnimationFrame(() => {
                 personaSectionRef.current?.scrollIntoView({
-                  behavior: 'smooth',
+                  behavior: window.matchMedia(
+                    '(prefers-reduced-motion: reduce)',
+                  ).matches
+                    ? 'auto'
+                    : 'smooth',
                   block: 'start',
                 });
               });
@@ -507,14 +547,14 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
             <div className={styles.PersonaGrid}>
               {!isMobile && (
                 <BiasSearch
-                  onChange={setSelectedBiases}
+                  onChange={changeSelection}
                   biases={biases}
                   selectedBiases={selectedBiases}
                   setRemovableBiasId={setRemovableBiasId}
                 />
               )}
               <SelectionView
-                onChange={setSelectedBiases}
+                onChange={changeSelection}
                 biases={biases}
                 personaName={personaName}
                 selectedBiases={selectedBiases}

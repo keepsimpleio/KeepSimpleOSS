@@ -1,22 +1,21 @@
-import { GetServerSideProps } from 'next';
-import { useRouter } from 'next/router';
-import React, { FC, Fragment, useMemo } from 'react';
-
-import type { QuestionType, StrapiBiasType, TagType } from '@uxcore/local-types/data';
-import { TRouter } from '@uxcore/local-types/global';
-
 import { getStrapiBiases } from '@uxcore/api/biases';
 import { getUXCPSeo } from '@uxcore/api/mainPageSeo';
 import { getPersona } from '@uxcore/api/personas';
 import { getStrapiQuestions } from '@uxcore/api/questions';
 import { getTags } from '@uxcore/api/tags';
-
-import pageNotFoundData from '@uxcore/data/404';
-
 import SeoGenerator from '@uxcore/components/SeoGenerator';
 import Spinner from '@uxcore/components/Spinner';
-
+import pageNotFoundData from '@uxcore/data/404';
 import UXCPLayout from '@uxcore/layouts/UXCPLayout';
+import type {
+  QuestionType,
+  StrapiBiasType,
+  TagType,
+} from '@uxcore/local-types/data';
+import { TRouter } from '@uxcore/local-types/global';
+import { GetServerSideProps } from 'next';
+import { useRouter } from 'next/router';
+import React, { FC, Fragment, useMemo } from 'react';
 
 import NotFoundPage from '../../404';
 
@@ -58,24 +57,30 @@ const PersonaId: FC<UXCPProps> = ({
     }));
   }
 
-  const strapiBiasesData = flattenStrapiBiases(biases[locale]);
-  const questionsData = flattenStrapiQuestions(questions[locale]);
+  // Stable between renders: UXCPLayout re-reads the saved persona whenever
+  // these change, which would throw away what the owner is editing.
+  const strapiBiasesData = useMemo(
+    () => flattenStrapiBiases(biases[locale]),
+    [biases, locale],
+  );
+  const questionsData = useMemo(
+    () => flattenStrapiQuestions(questions[locale]),
+    [questions, locale],
+  );
+  const personaDecisionTable = useMemo(() => {
+    if (!singlePersona?.decisionTable) return null;
+    try {
+      return JSON.parse(singlePersona.decisionTable);
+    } catch (e) {
+      console.error('Failed to parse decisionTable:', e);
+      return null;
+    }
+  }, [singlePersona?.decisionTable]);
 
   const isValidId = personaId === singlePersona?.id;
 
   if (!isValidId) {
     return <NotFoundPage intl={pageNotFoundData[locale]} locale={locale} />;
-  }
-  let personaDecisionTable;
-  if (singlePersona?.decisionTable) {
-    try {
-      personaDecisionTable = JSON.parse(singlePersona.decisionTable);
-    } catch (e) {
-      console.error('Failed to parse decisionTable:', e);
-      personaDecisionTable = null;
-    }
-  } else {
-    personaDecisionTable = null;
   }
 
   return (
@@ -83,6 +88,8 @@ const PersonaId: FC<UXCPProps> = ({
       <Fragment>
         <SeoGenerator strapiSEO={seoData} />
         <UXCPLayout
+          // One persona's edits must not carry over to the next one opened.
+          key={singlePersona.id}
           questions={questionsData}
           allLangBiases={biases}
           tags={tags}
@@ -101,6 +108,11 @@ export const getServerSideProps: GetServerSideProps = async context => {
   const tags = getTags();
   const questions = await getStrapiQuestions();
   const biases = await getStrapiBiases();
+  // Without them the table draws empty, and an owner who saves it then would
+  // write the empty table over their persona.
+  if (!biases?.[context.locale]?.length) {
+    throw new Error('Biases were not read for the persona page.');
+  }
   const { query } = context;
   const personaId = query.personaId as string;
   const userId = query.userId as string;
