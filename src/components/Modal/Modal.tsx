@@ -5,6 +5,7 @@ import React, {
   KeyboardEvent,
   ReactNode,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -33,7 +34,13 @@ type ModalProps = {
   dataCy?: string;
   backgroundImageUrl?: string;
   hasHr?: boolean;
+  // Id of the title element. Makes the window a named dialog that takes focus
+  // on open, keeps Tab inside and gives focus back on close.
+  labelledBy?: string;
 };
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
 const Modal: FC<ModalProps> = ({
   size,
@@ -57,10 +64,17 @@ const Modal: FC<ModalProps> = ({
   isLongevityProtocolModal,
   backgroundImageUrl,
   hasHr,
+  labelledBy,
 }) => {
   const [closing, setClosing] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
 
   const handleClose = () => {
+    // With reduced motion there is no fade to wait for.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onClick();
+      return;
+    }
     setClosing(true);
     setTimeout(() => {
       setClosing(false);
@@ -100,6 +114,38 @@ const Modal: FC<ModalProps> = ({
     }
   }, [close]);
 
+  useEffect(() => {
+    if (!labelledBy) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const wrapper = wrapperRef.current;
+    wrapper?.focus({ preventScroll: true });
+
+    const keepTabInside = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Tab' || !wrapper) return;
+      const items = Array.from(
+        wrapper.querySelectorAll<HTMLElement>(FOCUSABLE),
+      );
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      const outside = !wrapper.contains(active) || active === wrapper;
+      if (e.shiftKey && (outside || active === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (outside || active === last)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', keepTabInside);
+    return () => {
+      document.removeEventListener('keydown', keepTabInside);
+      opener?.focus?.({ preventScroll: true });
+    };
+  }, [labelledBy]);
+
   return createPortal(
     <div
       className={cn(styles.overlay, {
@@ -114,6 +160,11 @@ const Modal: FC<ModalProps> = ({
         data-cy={'modal-background-click'}
       />
       <div
+        ref={wrapperRef}
+        role={labelledBy ? 'dialog' : undefined}
+        aria-modal={labelledBy ? true : undefined}
+        aria-labelledby={labelledBy}
+        tabIndex={labelledBy ? -1 : undefined}
         className={cn(styles.wrapper, styles.small, {
           [styles.large]: size === 'large',
           [styles.medium]: size === 'medium',
@@ -147,30 +198,32 @@ const Modal: FC<ModalProps> = ({
               {title}
             </span>
             {hasHr && <hr className={styles.hr} />}
-            <div
+            <button
+              type="button"
+              aria-label="Close"
               className={styles.closeIconWrapper}
               onClick={onClick}
               data-cy="modal-close-icon"
             >
-              <div className={`${styles.lineWrapper} ${styles.rightWrapper}`}>
+              <span className={`${styles.lineWrapper} ${styles.rightWrapper}`}>
                 <Image
                   src="/keepsimple_/assets/close-right-line.svg"
-                  alt="close right line"
+                  alt=""
                   width={24}
                   height={24}
                   className={styles.lineImage}
                 />
-              </div>
-              <div className={`${styles.lineWrapper} ${styles.leftWrapper}`}>
+              </span>
+              <span className={`${styles.lineWrapper} ${styles.leftWrapper}`}>
                 <Image
                   src="/keepsimple_/assets/close-left-line.svg"
-                  alt="close left line"
+                  alt=""
                   width={24}
                   height={24}
                   className={styles.lineImage}
                 />
-              </div>
-            </div>
+              </span>
+            </button>
           </div>
         )}
         {withoutHeader && (

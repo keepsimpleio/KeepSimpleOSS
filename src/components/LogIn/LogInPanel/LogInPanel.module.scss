@@ -1,0 +1,165 @@
+// Sibling of the Settings window: same width, paper, square corners and ink.
+// Fonts are set on two-class selectors because UX Core pages force their own
+// family on every element.
+.dialog {
+  width: 480px !important;
+  max-width: 480px !important;
+  border-radius: 0 !important;
+  background-image: url('/keepsimple_/assets/landingPage/landing-bg.webp') !important;
+
+  .title {
+    font-family:
+      'Aboreto-Regular', 'Source-Serif-Regular', 'NotoSansArmenian-Regular',
+      serif;
+    font-size: 20px;
+    line-height: 24px;
+    text-transform: uppercase;
+    color: #242424;
+  }
+
+  > div:first-child > span:first-child {
+    padding: 18px 28px 12px !important;
+    line-height: 24px;
+  }
+}
+
+.dialog .body {
+  padding: 24px 28px 16px !important;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  .errorBanner {
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px solid #e3b5ae;
+    background: #fbeae7;
+    color: #9b1c12;
+    font-family: 'Source-Serif-Regular', 'NotoSansArmenian-Regular', serif;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .providers {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .provider {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: 8px 16px;
+    box-sizing: border-box;
+    border: 1px solid #c8c0b5;
+    border-radius: 0;
+    background-color: transparent;
+    color: #242424;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+
+    &:active {
+      background-color: rgba(36, 36, 36, 0.1);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #b83232;
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:active) {
+        background-color: rgba(36, 36, 36, 0.05);
+        border-color: #242424;
+      }
+    }
+  }
+
+  .icon {
+    display: flex;
+    flex: 0 0 20px;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+
+    svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  .label {
+    font-family: 'Source-Serif-Regular', 'NotoSansArmenian-Regular', serif;
+    font-size: 16px;
+    line-height: 24px;
+  }
+}
+
+:global(body.darkTheme) {
+  .dialog {
+    background-image: url('/keepsimple_/assets/landingPage/landing-dark-bg.webp') !important;
+
+    .title {
+      color: #fff;
+    }
+  }
+
+  .content {
+    .errorBanner {
+      background: rgba(180, 35, 24, 0.15);
+      border-color: rgba(245, 194, 199, 0.4);
+      color: #f5c2c7;
+    }
+
+    .provider {
+      border-color: #50545c;
+      color: #fff;
+
+      &:active {
+        background-color: rgba(255, 255, 255, 0.12);
+      }
+
+      &:focus-visible {
+        outline-color: #ff8a8a;
+      }
+
+      @media (hover: hover) {
+        &:hover:not(:active) {
+          background-color: rgba(255, 255, 255, 0.06);
+          border-color: #fff;
+        }
+      }
+    }
+  }
+}
+
+@media (max-width: 750px) {
+  .dialog {
+    max-width: 400px !important;
+    margin: 16px !important;
+  }
+
+  .dialog .body {
+    padding: 20px 20px 12px !important;
+  }
+
+  .dialog > div:first-child > span:first-child {
+    padding-left: 20px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content .provider {
+    transition: none;
+  }
+}

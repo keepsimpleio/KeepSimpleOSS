@@ -42,6 +42,12 @@
     max-height: calc(100dvh - 32px);
     overflow: hidden;
 
+    // Takes focus as a whole when a named dialog opens; the ring belongs on
+    // the controls inside.
+    &:focus {
+      outline: none;
+    }
+
     .header {
       .hadBorder {
         border-bottom: 1px solid #d9d9d9;
@@ -69,9 +75,25 @@
         position: relative;
         width: 24px;
         height: 24px;
+        flex-shrink: 0;
+        padding: 0;
+        border: none;
+        background: transparent;
         cursor: pointer;
         margin-top: 20px;
         margin-right: 20px;
+
+        // The glyph stays 24px, the area that takes a finger is 44px.
+        &::after {
+          content: '';
+          position: absolute;
+          inset: -10px;
+        }
+
+        &:focus-visible {
+          outline: 2px solid #b83232;
+          outline-offset: 4px;
+        }
       }
 
       .lineWrapper {
@@ -316,6 +338,21 @@
   to {
     opacity: 0;
     transform: scale(0.97) translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .overlay.overlayClosing,
+  .overlay .wrapper,
+  .overlay .wrapperClosing {
+    animation: none;
+  }
+
+  .overlay .wrapper .header .rightWrapper,
+  .overlay .wrapper .header .leftWrapper {
+    animation: none;
+    height: 100%;
   }
 }
 
