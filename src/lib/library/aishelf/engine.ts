@@ -36,8 +36,8 @@ import { verifyBook } from '@lib/library/magic/verify';
  * hard constraint on the call, not a filter after it.
  */
 
-export const AI_SHELF_MODEL = 'claude-opus-5-5';
-/** Wolf's setting for the Library's picks: Opus 5.5 at high effort. */
+export const AI_SHELF_MODEL = 'claude-opus-5-6';
+/** Wolf's setting for the Library's picks: Opus 5.6 at high effort. */
 export const AI_SHELF_EFFORT = 'high' as const;
 
 /** Books the library must hold before the shelf opens (Wolf, 2026-09-10). */
@@ -64,7 +64,7 @@ const STRETCH_SLOTS = [3, 7, 11];
  * high effort took 107 and 117. Latency here is mostly what the model
  * writes, so the ask is cut to what the board actually needs plus a little,
  * and the second pass covers a candidate no source could confirm. Nothing
- * about the picks themselves is lowered: still opus 5.5, still high effort.
+ * about the picks themselves is lowered: still opus 5.6, still high effort.
  */
 const ASK: Record<RecommendedKind, number> = { fit: 12, stretch: 5 };
 /** Book sources queried at once. */
@@ -553,6 +553,26 @@ export async function runBoard(
   };
 }
 
+/** The board without its empty places. The last picks that are not held step
+ * into them, so a held one keeps the place it was given. */
+export function closeGaps(
+  slots: (RecommendedPick | null)[],
+  isHeld: (pick: RecommendedPick) => boolean,
+): RecommendedPick[] {
+  const places = [...slots];
+  for (let gap = 0; gap < places.length; gap += 1) {
+    if (places[gap]) continue;
+    for (let last = places.length - 1; last > gap; last -= 1) {
+      const pick = places[last];
+      if (!pick || isHeld(pick)) continue;
+      places[gap] = pick;
+      places[last] = null;
+      break;
+    }
+  }
+  return places.filter((pick): pick is RecommendedPick => !!pick);
+}
+
 /**
  * The board as it stands: locked picks hold the exact places they were in,
  * the free places take the fresh picks, and the three stretch picks are
@@ -592,5 +612,5 @@ export function arrangeBoard(
     const pick = queues[first].shift() ?? queues[second].shift() ?? null;
     slots[index] = pick;
   }
-  return slots.filter((pick): pick is RecommendedPick => !!pick);
+  return closeGaps(slots, pick => keep.includes(pick));
 }

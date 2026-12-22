@@ -31,7 +31,7 @@ export const navItems = [
   },
   {
     label: 'Bob - AI Assistant',
-    href: 'https://chatgpt.com/g/g-BtuSiGF18-bob-bias-trickery-and-deception-by-uxcore-io/',
+    href: 'https://windrunner.si/bob',
     page: '',
     icon: '',
     external: true,

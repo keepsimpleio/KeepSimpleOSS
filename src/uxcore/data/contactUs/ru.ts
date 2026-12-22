@@ -8,6 +8,7 @@ const ru = {
   info2: `либо на почту`,
   cancelButtonLabel: `Закрыть`,
   submitButtonLabel: `Отправить`,
+  submitError: 'Что-то пошло не так. Попробуйте ещё раз.',
 };
 
 export default ru;

@@ -70,7 +70,164 @@ function scan(dir) {
     }
   }
 }
+function checkNoteHtml() {
+  const { noteToSafeHtml: note } = load(
+    'src/lib/library/noteHtml.ts',
+    {
+      '@lib/library/bareLinks': load(
+        'src/lib/library/bareLinks.ts',
+        {},
+        { URL },
+      ),
+    },
+    { URL },
+  );
+  const rel = 'target="_blank" rel="noopener noreferrer"';
+  // The editor's own link, with an ampersand in the address.
+  const stored = `See <a href="https://e.com/?a=1&amp;b=2" ${rel}>this &amp; that</a><br />next`;
+  assert.equal(note(stored), stored);
+  assert.equal(note('a &amp; b & c &lt;i&gt;'), 'a &amp; b &amp; c &lt;i&gt;');
+  assert.equal(note('one\ntwo'), 'one<br />two');
+  assert.equal(note('2 < 3 and 4 > 1'), '2 &lt; 3 and 4 &gt; 1');
+  assert.equal(note('<strong>open'), '<strong>open</strong>');
+  assert.equal(
+    note('<a href=https://e.com/a>w</a>'),
+    `<a href="https://e.com/a" ${rel}>w</a>`,
+  );
+  assert.equal(note('text</p></div>x'), 'text<br />x');
+  // An address typed as plain text is a link here as it is in the dialog.
+  assert.equal(
+    note('see https://e.com/?a=1&amp;b=2, ok'),
+    `see <a href="https://e.com/?a=1&amp;b=2" ${rel}>https://e.com/?a=1&amp;b=2</a>, ok`,
+  );
+  assert.equal(
+    note('(www.e.com) &lt;https://e.com/x&gt;'),
+    `(<a href="https://www.e.com/" ${rel}>www.e.com</a>) &lt;<a href="https://e.com/x" ${rel}>https://e.com/x</a>&gt;`,
+  );
+  assert.equal(
+    note('<a href="https://e.com/a">https://e.com/a</a>'),
+    `<a href="https://e.com/a" ${rel}>https://e.com/a</a>`,
+  );
+  assert.equal(note('<a href="javascript:alert(1)">word</a>'), 'word');
+  assert.equal(note('<p onclick="x()">hi</p>'), '<p>hi</p>');
+  for (const hostile of [
+    '<script>alert(1)</script>',
+    '<img src=x onerror=alert(1)>',
+    '<a href="https://e.com/"onmouseover="x()">y</a>',
+    `<a href='https://e.com/" onmouseover="x()'>y</a>`,
+    '<svg/onload=alert(1)>',
+    '<<script>script>alert(1)<</script>/script>',
+    '<a href="https://e.com/&quot; onmouseover=&quot;x()">y</a>',
+    '<p <img src=x onerror=alert(1)>>',
+    'https://e.com/&quot;onmouseover=x() https://e.com/"><img src=x>',
+    'https://e.com/&amp;lt;script&amp;gt;',
+  ]) {
+    const left = note(hostile)
+      .replace(new RegExp(`<a href="[^"<>]*" ${rel}>`, 'g'), '')
+      .replace(/<\/?(p|strong|em|s|b|i|strike|del|a)>|<br \/>/g, '');
+    assert.ok(!/[<>]/.test(left), `${hostile} -> ${note(hostile)}`);
+  }
+}
+function checkRollLanding() {
+  const normaliseTitle = title => title.trim().toLowerCase();
+  const kinds = { AI_SHELF_BENCH: 6, AI_SHELF_FIT: 10, AI_SHELF_STRETCH: 3 };
+  const { closeGaps } = load('src/lib/library/aishelf/engine.ts', {
+    './digest': { normaliseTitle },
+    './relay': {},
+    './verify': {},
+    '@lib/library/magic/digest': { normaliseTitle },
+    '@lib/library/magic/engine': {},
+    '@lib/library/magic/relay': {},
+    '@lib/library/magic/verify': {},
+  });
+  const { landRoll, settle } = load('src/lib/library/aishelf/land.ts', {
+    '@lib/library/aishelf/engine': {
+      ...kinds,
+      AI_SHELF_SIZE: 13,
+      closeGaps,
+      arrangeBoard: (keep, fresh) => {
+        const queue = [...fresh.fit, ...fresh.stretch];
+        return keep.map(p => p ?? queue.shift()).filter(Boolean);
+      },
+    },
+    '@lib/library/magic/digest': { normaliseTitle },
+  });
+  const pick = (name, i, kind = i < 10 ? 'fit' : 'stretch') => ({
+    id: `${name}${i}`,
+    title: `${name} ${i}`,
+    kind,
+  });
+  const old = Array.from({ length: 13 }, (_, i) => pick('old', i));
+  const board = { picks: old, bench: [], locked: ['old4'], history: [] };
+  const roll = {
+    fit: Array.from({ length: 12 }, (_, i) => pick('new', i, 'fit')),
+    stretch: Array.from({ length: 4 }, (_, i) => pick('far', i, 'stretch')),
+    history: [],
+    preference: 'any',
+  };
+  // Locked and banned while the engine was still working.
+  const landed = landRoll(board, roll, new Set(['new 1']), [
+    { title: 'New 0' },
+  ]);
+  const titles = landed.picks.map(p => p.title);
+  assert.equal(landed.picks[4].id, 'old4');
+  assert.deepEqual([...landed.locked], ['old4']);
+  assert.equal(landed.picks.length, 13);
+  assert.equal(new Set(titles).size, 13);
+  assert.ok(!titles.includes('new 0') && !titles.includes('new 1'));
+  assert.equal(titles.filter(t => t.startsWith('old')).length, 1);
+  // A ban in front of a locked pick, with nobody on the bench, takes the last
+  // free pick into the gap and leaves the locked one where it stood.
+  const shorter = settle(board, new Set(), [{ title: 'old 1' }]).picks;
+  assert.equal(shorter.length, 12);
+  assert.equal(shorter[1].id, 'old12');
+  assert.equal(shorter[4].id, 'old4');
+  // The very first board has nothing to land on.
+  assert.equal(landRoll(undefined, roll, new Set(), []).picks.length, 13);
+}
+async function checkPickStore() {
+  const written = [];
+  const store = readFile =>
+    load(
+      'src/lib/library/magic/store.ts',
+      {
+        path,
+        fs: {
+          promises: {
+            readFile,
+            mkdir: async () => {},
+            writeFile: async (file, text) => written.push(text),
+            rename: async () => {},
+            appendFile: async () => {},
+          },
+        },
+      },
+      { process: { cwd: () => '/x', pid: 1 }, Date, JSON },
+    );
+  const failing = code => async () => {
+    throw Object.assign(Error(code), { code });
+  };
+  // A store that cannot be read must never be replaced by an empty one.
+  for (const read of [
+    failing('EIO'),
+    failing('EMFILE'),
+    async () => '',
+    async () => '{"libraries":',
+    async () => 'null',
+    async () => '{}',
+  ]) {
+    await assert.rejects(() =>
+      store(read).updateLibrary(1, library => library),
+    );
+  }
+  assert.equal(written.length, 0);
+  await store(failing('ENOENT')).updateLibrary(1, library => library);
+  assert.equal(written.length, 1);
+}
 async function main() {
+  checkNoteHtml();
+  checkRollLanding();
+  await checkPickStore();
   for (const [desktop, touch, expected] of [
     [false, true, false],
     [true, true, false],
@@ -123,10 +280,12 @@ async function main() {
     assert.equal(listeners.size, 0);
   }
   const purify = require('isomorphic-dompurify');
+  const bareLinks = load('src/lib/library/bareLinks.ts', {}, { URL });
   const links = load(
     'src/lib/library/descriptionLinks.ts',
     {
       'isomorphic-dompurify': purify,
+      '@lib/library/bareLinks': bareLinks,
     },
     { URL },
   );
@@ -141,7 +300,7 @@ async function main() {
     {
       'isomorphic-dompurify': purify,
       '@lib/library/descriptionHtml': descriptions,
-      '@lib/library/descriptionLinks': links,
+      '@lib/library/bareLinks': bareLinks,
       '@lib/library/objectMeta': {
         htmlToPlainText: value =>
           purify.sanitize(value, { RETURN_DOM_FRAGMENT: true }).textContent,
@@ -179,8 +338,14 @@ async function main() {
     rich.toEditorHtml(rich.serializeEditorHtml(editor)),
     rich.toEditorHtml(linked),
   );
-  assert.equal(links.descriptionLinkHref('javascript:alert(1)'), null);
-  assert.equal(links.descriptionLinkHref('data:text/html,bad'), null);
+  // The second line of a note as Chrome builds it.
+  editor.innerHTML = 'one<div>two</div><div><br></div><div>three</div>';
+  assert.equal(
+    rich.serializeEditorHtml(editor),
+    'one<br />two<br /><br />three',
+  );
+  assert.equal(bareLinks.descriptionLinkHref('javascript:alert(1)'), null);
+  assert.equal(bareLinks.descriptionLinkHref('data:text/html,bad'), null);
   const unsafe = links.linkDescriptionUrls(
     '<a href="javascript:alert(1)">bad</a><img src=x onerror=alert(1)>',
   );
@@ -226,6 +391,9 @@ async function main() {
   assert.equal(paths.libraryPath(undefined), '/library');
   const redirect = load('src/api/library/getLibraryRedirect.ts', {
     '@lib/library/libraryPath': paths,
+    './getLibraryIdByUsername': {
+      getLibraryIdByUsername: async name => (name === '777' ? 9 : null),
+    },
     './getSingleLibrary': {
       getSingleLibrary: async () => ({
         data: {
@@ -238,6 +406,8 @@ async function main() {
     await redirect.getLibraryRedirect('2', '/ru/library/2/book-12?x=1'),
     '/ru/library/wolf/book-12?x=1',
   );
+  // A username made of digits is a name, not somebody else's library id.
+  assert.equal(await redirect.getLibraryRedirect('777', '/library/777'), null);
   assert.equal(
     await redirect.getLibraryRedirect('wolf', '/library/wolf'),
     null,

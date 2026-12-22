@@ -5,6 +5,7 @@ import { DEFAULT_SEO } from '@constants/library/seo.config';
 import type { StrapiLibraryEntry } from '@local-types/library/library';
 import type { IObject } from '@local-types/library/object';
 
+import { ownerDisplayName, ownerPerson } from './credit';
 import { libraryPath } from './libraryPath';
 import { objectSlug } from './objectSlug';
 
@@ -34,11 +35,19 @@ const clamp = (value: string, longest: number): string => {
   return `${(lastSpace > longest * 0.6 ? cut.slice(0, lastSpace) : cut).trim()}…`;
 };
 
-export function librarySeo(library?: StrapiLibraryEntry) {
+/**
+ * `ownerUsername` overrides the owner's name read from the library: after an
+ * owner renames in place, the page keeps the library it loaded and only the
+ * name moves, so the title follows the address without a new server read.
+ */
+export function librarySeo(
+  library?: StrapiLibraryEntry,
+  ownerUsername?: string,
+) {
   const attributes = library?.attributes;
-  const username = attributes?.user?.data?.attributes.username;
+  const username = ownerUsername ?? attributes?.user?.data?.attributes.username;
   const isWolf = username?.toLowerCase() === 'wolf';
-  const displayName = isWolf ? 'Wolf Alexanyan' : username;
+  const displayName = ownerDisplayName(username);
   const title = displayName
     ? isWolf
       ? "Wolf Alexanyan's Library | Collected since 2007"
@@ -85,7 +94,12 @@ export function librarySeo(library?: StrapiLibraryEntry) {
       description,
       url,
       image,
-      ...(username ? { author: { '@type': 'Person', name: displayName } } : {}),
+      // The library is credited to its owner by name, the same name the page
+      // carries in its Author panel, so the signature a reader sees and the one
+      // a crawler reads are one statement.
+      ...(username
+        ? { author: ownerPerson(username), creator: ownerPerson(username) }
+        : {}),
       isPartOf: {
         '@type': 'WebSite',
         name: 'KeepSimple',
@@ -185,7 +199,10 @@ export function objectSeo(
         ? {
             review: {
               '@type': 'Review',
-              author: { '@type': 'Person', name: owner },
+              author: ownerPerson(base.username) ?? {
+                '@type': 'Person',
+                name: owner,
+              },
               ...(note ? { reviewBody: clamp(note, 5000) } : {}),
               ...(typeof rating === 'number'
                 ? {

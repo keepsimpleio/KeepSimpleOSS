@@ -2,6 +2,11 @@ import { CSSProperties, FormEvent, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 
 import { askConcierge, Citation, postCopilotEvent, trackEvent } from './api';
+import {
+  matchEnglishIdentity,
+  matchRussianIdentity,
+  namesUs,
+} from './identityPatterns';
 
 type Lang = 'en' | 'ru';
 
@@ -259,7 +264,10 @@ type Persisted = {
   pendingLanding?: PendingLanding | null;
 };
 
-const loadState = (): Persisted | null => {
+/* An answer that is already here waits only long enough to be seen arriving. */
+const CANNED_PAUSE_MS = 400;
+
+const loadState = (lang: Lang): Persisted | null => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
@@ -267,7 +275,14 @@ const loadState = (): Persisted | null => {
     if (!Array.isArray(data?.turns)) return null;
     return {
       open: !!data.open,
-      turns: data.turns.map(t => ({ ...t, isStreaming: false })),
+      turns: data.turns.map(t => ({
+        ...t,
+        isStreaming: false,
+        /* A question the reload cut off has nothing to show, so it gets the
+           error line and its Retry. */
+        error:
+          t.query && !t.answer && !t.error ? TEXT[lang].serverErr : t.error,
+      })),
       awaitingRelevance: !!data.awaitingRelevance,
       pendingLanding: data.pendingLanding ?? null,
     };
@@ -960,7 +975,6 @@ const markGreetedPage = (key: string) => {
    ────────────────────────────────────────────────────────────────── */
 type IdentityTrigger = {
   key: string;
-  patterns: RegExp[];
   answer: string;
   cards: Citation[];
 };
@@ -969,13 +983,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
   en: [
     {
       key: 'what-is-keepsimple',
-      patterns: [
-        /\bwhat\s+(is|are)\s+keepsimple\b/i,
-        /\bwhat'?s\s+keepsimple\b/i,
-        /\btell\s+me\s+about\s+keepsimple\b/i,
-        /\bwhat\s+is\s+this\s+(site|project|place)\b/i,
-        /\bwhat\s+do\s+you\s+(do|make|build)\b/i,
-      ],
       answer:
         "keepsimple is an open-source movement at the intersection of cognitive science, product, and engineering — running since 2019. The flagship is **UX Core**, the world's largest free library of cognitive biases and nudging strategies (used at Duke, Harvard, MIT, Google, Amazon).",
       cards: [
@@ -1004,16 +1011,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'is-it-free',
-      patterns: [
-        /\bis\s+(it|this|keepsimple)\s+(really\s+|actually\s+)?free\b/i,
-        /\bhow\s+(is|can)\s+(it|this)\s+(be\s+)?free\b/i,
-        /\bpaywall/i,
-        /\bpricing\b/i,
-        /\bhow\s+much\s+(does\s+it\s+cost|to\s+use)/i,
-        /\bsubscription\b/i,
-        /\bpremium\s+(tier|plan)/i,
-        /\bcost\s+(of|to)\s+(use|access)/i,
-      ],
       answer:
         'Free since day one in 2019. No paywalls, no ads, no investors, no premium tier. The code is open-source, content under Creative Commons. Wolf funds the project from his own pocket; supporters chip in if they want to.',
       cards: [
@@ -1042,14 +1039,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'where-do-i-start',
-      patterns: [
-        /\bwhere\s+(do|should)\s+i\s+start\b/i,
-        /\b(i'?m|i\s+am)\s+new\b/i,
-        /\bwhere\s+to\s+begin\b/i,
-        /\bhow\s+do\s+i\s+(use|start|begin)\b/i,
-        /\bfirst\s+time\s+here\b/i,
-        /\bnew\s+(here|to\s+this)\b/i,
-      ],
       answer:
         "The lowest-friction entry is the **UX Awareness Test** — about 10 minutes, you'll spot a surprising number of biases at play around you. From there: **UX Core** is the bias library. **UXCG** lets you audit your own organisation. If you'd rather read first, **Articles** holds the long-form thinking.",
       cards: [
@@ -1078,13 +1067,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'who-made-this',
-      patterns: [
-        /\bwho\s+(made|built|created|runs|owns|started|founded)\s+(this|keepsimple|it)\b/i,
-        /\bwho(?:'?s|\s+is)\s+wolf\b/i,
-        /\bwho(?:'?s|\s+is)\s+behind\s+keepsimple\b/i,
-        /\b(the\s+)?(team|founder|creator|author)\s+(of|behind)\s+keepsimple\b/i,
-        /\bwho\s+(writes|maintains)\s+(this|keepsimple)\b/i,
-      ],
       answer:
         '**Wolf Alexanyan** founded keepsimple in 2019 and runs it as the lead. A small core team plus a wider community of contributors keep the work going. Day-to-day faces are on the Contributors page.',
       cards: [
@@ -1113,12 +1095,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'why-open-source',
-      patterns: [
-        /\bwhy\s+(open[-\s]?source|free|give\s+(it|this)\s+away|gratis)\b/i,
-        /\bwhat'?s?\s+the\s+catch\b/i,
-        /\bwhy\s+(no\s+ads|do\s+you\s+do\s+this)\b/i,
-        /\b(open[-\s]?source)\s+(reasoning|philosophy|why)\b/i,
-      ],
       answer:
         "No catch. keepsimple is open-source because that's how the knowledge stays trustworthy and usable — anyone can read the source, fork it, contribute, or run their own copy. The deal is simple: if it helps you, pass it on.",
       cards: [
@@ -1147,15 +1123,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'credibility',
-      patterns: [
-        /\bhow\s+many\s+(users|readers|people)\b/i,
-        /\b\d+[k,]?\s*(thousand|million)?\s+(users|readers)\b/i,
-        /\bcredib(le|ility)\b/i,
-        /\b(reputation|reputable)\b/i,
-        /\bwho\s+(uses|reads)\s+(this|keepsimple|you)\b/i,
-        /\bis\s+this\s+(real|legit)\b/i,
-        /\b(reference|cited)\s+(at|by)\b/i,
-      ],
       answer:
         "300,000+ readers worldwide. **UX Core** is referenced at Duke, Harvard Business School, MIT, Google, Yandex, Amazon. Open-source movement since 2019; everything on the site is the same one team's work, no licensing tricks.",
       cards: [
@@ -1184,14 +1151,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'how-to-contribute',
-      patterns: [
-        /\bhow\s+(can|do)\s+i\s+(help|contribute|donate|support)\b/i,
-        /\bdonat(e|ion|ions)\b/i,
-        /\bsupport\s+keepsimple\b/i,
-        /\b(contribute|contribut(or|ion))\b/i,
-        /\bsponsor\b/i,
-        /\bcan\s+i\s+(help|join)\b/i,
-      ],
       answer:
         'Three ways. (1) Spread the word — link any page, cite UX Core, write about us. (2) Fork on GitHub or open a PR. (3) Support financially through the Contributors page. All optional, none required.',
       cards: [
@@ -1220,14 +1179,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'business-model',
-      patterns: [
-        /\bhow\s+do\s+(you|they)\s+make\s+money\b/i,
-        /\b(business|revenue|monetiz(e|ation))\s+model\b/i,
-        /\bare\s+you\s+(profitable|funded)\b/i,
-        /\bwho\s+(funds|pays\s+for)\s+(this|keepsimple)\b/i,
-        /\bhow\s+is\s+(this|keepsimple)\s+funded\b/i,
-        /\bwhere\s+does\s+the\s+money\s+come\s+from\b/i,
-      ],
       answer:
         "Short answer: we don't make money on keepsimple. Wolf funds the project from his own pocket, solely. No ads, no paid tier, no investor pressure on what we build.",
       cards: [
@@ -1258,12 +1209,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
   ru: [
     {
       key: 'what-is-keepsimple',
-      patterns: [
-        /\bчто\s+(такое|за)\s+keepsimple\b/i,
-        /\bрасскажи\s+(про|о)\s+keepsimple\b/i,
-        /\bчто\s+это\s+за\s+(проект|сайт|штука|место)\b/i,
-        /\bчем\s+(вы\s+)?занимаетесь\b/i,
-      ],
       answer:
         'keepsimple — open-source движение на стыке когнитивной науки, продукта и инженерии, с 2019 года. Флагман — **UX Core**, крупнейшая в мире бесплатная библиотека когнитивных искажений и стратегий нуджинга (её используют в Duke, Harvard, MIT, Google, Amazon).',
       cards: [
@@ -1292,15 +1237,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'is-it-free',
-      patterns: [
-        /\b(это|оно|keepsimple)\s+(правда\s+|реально\s+|действительно\s+)?бесплат/i,
-        /\bкак\s+(оно|это)\s+(может\s+быть\s+)?бесплат/i,
-        /\bплатно\b/i,
-        /\bстоимост/i,
-        /\bподписк/i,
-        /\bпремиум/i,
-        /\bсколько\s+стоит/i,
-      ],
       answer:
         'Бесплатно с первого дня в 2019. Никаких пейволлов, рекламы, инвесторов, премиум-тарифа. Код открыт, контент под Creative Commons. Wolf финансирует проект из своего кармана; саппортеры подкидывают если хотят.',
       cards: [
@@ -1329,13 +1265,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'where-do-i-start',
-      patterns: [
-        /\bс\s+чего\s+начать\b/i,
-        /\bя\s+(тут|здесь)\s+(впервые|новый|нов)\b/i,
-        /\bкак\s+(начать|пользоваться|использовать)\b/i,
-        /\bпервый\s+раз\s+здесь\b/i,
-        /\bкуда\s+(идти|нажать)\s+(сначала|сперва)\b/i,
-      ],
       answer:
         'Самый простой вход — **тест осознанности** (UXCAT), минут 10, заметишь удивительно много искажений вокруг. Дальше: **UX Core** — библиотека искажений. **UXCG** — оцени собственную организацию. Если хочется сначала почитать — **Статьи**.',
       cards: [
@@ -1364,13 +1293,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'who-made-this',
-      patterns: [
-        /\bкто\s+(создал|сделал|ведёт|ведет|основал|руководит|стоит)\b/i,
-        /\bкто\s+такой\s+wolf\b/i,
-        /\bкто\s+за\s+(этим|keepsimple)\b/i,
-        /\b(команд|основател|автор)/i,
-        /\bкто\s+пишет\s+(это|keepsimple)\b/i,
-      ],
       answer:
         '**Wolf Alexanyan** основал keepsimple в 2019 и ведёт его как лид. Небольшая core-команда плюс более широкое сообщество контрибьюторов держат работу на ходу. Кто что делает — на странице Contributors.',
       cards: [
@@ -1399,12 +1321,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'why-open-source',
-      patterns: [
-        /\bпочему\s+(open[-\s]?source|открыт|бесплат|без\s+рекламы)/i,
-        /\bзачем\s+(делать|открыт|бесплат)/i,
-        /\bв\s+ч[её]м\s+подвох\b/i,
-        /\bкакая\s+выгода\b/i,
-      ],
       answer:
         'Никакого подвоха. keepsimple — open-source потому что только так знание остаётся честным и пригодным: каждый может прочитать исходник, форкнуть, поучаствовать, запустить свою копию. Договор простой: если помогло — расскажи дальше.',
       cards: [
@@ -1433,15 +1349,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'credibility',
-      patterns: [
-        /\bсколько\s+(пользовател|читател|людей|у\s+вас)/i,
-        /\b\d+[\s,]?(\d+)?\s*(тысяч|миллион|к|млн)\s+(пользоват|читател)/i,
-        /\bкто\s+(пользуется|читает|использует)\s+(этим|keepsimple|вами)/i,
-        /\bрепутац/i,
-        /\bправда\s+ли/i,
-        /\bкто\s+вас\s+знает/i,
-        /\b(ссыла|цитиру)\s+(на|вас)/i,
-      ],
       answer:
         '300 000+ читателей по миру. **UX Core** упоминают в Duke, Harvard Business School, MIT, Google, Яндексе, Amazon. Open-source движение с 2019; всё на сайте — работа одной команды, никаких лицензионных трюков.',
       cards: [
@@ -1471,12 +1378,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'how-to-contribute',
-      patterns: [
-        /\bкак\s+(могу\s+)?(помочь|поучаств|поддерж|donat)/i,
-        /\b(контрибь|задонат|пожертвовать)/i,
-        /\bкак\s+(вписаться|включиться|присоединиться)/i,
-        /\bподдержать\s+keepsimple/i,
-      ],
       answer:
         'Три способа. (1) Расскажи дальше — поделись страницей, сошлись на UX Core, напиши про нас. (2) Форкни на GitHub или открой PR. (3) Поддержи финансово через Contributors. Всё опционально, ничего не обязательно.',
       cards: [
@@ -1505,13 +1406,6 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
     },
     {
       key: 'business-model',
-      patterns: [
-        /\bкак\s+(вы|они)\s+(зарабат|деньг|монетиз)/i,
-        /\b(бизнес|финанс|монетиз)\s+(модел|схем)/i,
-        /\bкто\s+(финансирует|оплачивает|спонсирует)/i,
-        /\bза\s+чей\s+счёт\b/i,
-        /\bоткуда\s+деньги\b/i,
-      ],
       answer:
         'Коротко: мы не зарабатываем на keepsimple. Wolf финансирует проект из своего кармана, и только. Никакой рекламы, никаких платных тарифов, никакого давления инвесторов на то, что мы делаем.',
       cards: [
@@ -1544,16 +1438,29 @@ const IDENTITY_TRIGGERS: Record<Lang, IdentityTrigger[]> = {
 const matchIdentityTrigger = (
   query: string,
   lang: Lang,
+  midConversation: boolean,
 ): IdentityTrigger | null => {
   const q = (query || '').trim();
   if (q.length < 3) return null;
-  for (const trig of IDENTITY_TRIGGERS[lang]) {
-    for (const re of trig.patterns) {
-      if (re.test(q)) return trig;
-    }
-  }
-  return null;
+  /* "How do I use it?" as a first question is about the site. After an
+     answer, "it" is whatever that answer was about. */
+  if (midConversation && !namesUs(q)) return null;
+  /* A Russian question gets the Russian answer on an English page too, as it
+     does from the server. */
+  const isRussian = /[а-яё]/i.test(q);
+  const key = isRussian ? matchRussianIdentity(q) : matchEnglishIdentity(q);
+  const replyLang = isRussian ? 'ru' : lang;
+  const hit = IDENTITY_TRIGGERS[replyLang].find(trig => trig.key === key);
+  return hit ? { ...hit, cards: cardsFor(hit.cards, replyLang) } : null;
 };
+
+/* The hand-written cards carry language-free addresses. */
+const cardsFor = (cards: Citation[], lang: Lang): Citation[] =>
+  lang === 'ru'
+    ? cards.map(c =>
+        /^\/(?!ru(\/|$))/.test(c.url) ? { ...c, url: `/ru${c.url}` } : c,
+      )
+    : cards;
 
 type TypeKey =
   | 'bias'
@@ -1621,7 +1528,7 @@ const detectType = (
   if (path === '/uxcat') return 'project';
   if (path === '/uxcore-api') return 'project';
   if (path === '/company-management') return 'project';
-  if (path === '/ai-atlas') return 'project';
+  if (path === '/ai-atlas' && !u.includes('#')) return 'project';
   if (t === 'bias') return 'bias';
   if (t === 'article') return 'article';
   if (t === 'persona') return 'persona';
@@ -1878,8 +1785,14 @@ const applyHostHighlight = (
   };
 };
 
+/* A visitor who asked the system for less motion gets instant scrolling. */
+const scrollMotion = (): ScrollBehavior =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth';
+
 export function AskUxCore({ lang }: { lang: Lang }) {
-  const initial = typeof window !== 'undefined' ? loadState() : null;
+  const initial = typeof window !== 'undefined' ? loadState(lang) : null;
   // Restore the open/closed panel per tab so it follows the visitor
   // across page loads (incl. hard reloads into UX Core). A brand-new
   // visit (fresh tab) has no flag and boots closed.
@@ -2313,7 +2226,8 @@ export function AskUxCore({ lang }: { lang: Lang }) {
             landingKey: curated.key,
           },
         ]);
-        const { message, cards } = curated.entry;
+        const { message } = curated.entry;
+        const cards = cardsFor(curated.entry.cards, lang);
         window.setTimeout(() => {
           const typer = createTypewriter(turnId);
           typer.push(message);
@@ -2331,7 +2245,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
               ),
             );
           });
-        }, 2200);
+        }, CANNED_PAUSE_MS);
         return;
       }
 
@@ -2724,7 +2638,8 @@ export function AskUxCore({ lang }: { lang: Lang }) {
             },
           ];
         });
-        const { message, cards } = curated.entry;
+        const { message } = curated.entry;
+        const cards = cardsFor(curated.entry.cards, lang);
         const targetId = landingTurnId;
         window.setTimeout(() => {
           const typer = createTypewriter(targetId);
@@ -2743,7 +2658,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
               ),
             );
           });
-        }, 2200);
+        }, CANNED_PAUSE_MS);
         return;
       }
     }
@@ -2894,7 +2809,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
     const el = feedRef.current;
     if (!el) return;
     if (justSubmittedRef.current || justNavigatedRef.current) {
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      el.scrollTo({ top: el.scrollHeight, behavior: scrollMotion() });
       justSubmittedRef.current = false;
       justNavigatedRef.current = false;
       stickToBottomRef.current = true;
@@ -3012,6 +2927,12 @@ export function AskUxCore({ lang }: { lang: Lang }) {
      through the shared typewriter, then the cards land. */
   const runStarter = (starter: HomepageStarter) => {
     trackEvent('homepage_starter_clicked', { lang, q: starter.q });
+    postCopilotEvent({
+      kind: 'canned_answer',
+      threadId: threadIdRef.current,
+      lang,
+      meta: { key: 'starter', q: starter.q },
+    });
     const id = `${Date.now()}-starter`;
     const emptyTurn: Turn = {
       id,
@@ -3025,10 +2946,6 @@ export function AskUxCore({ lang }: { lang: Lang }) {
     justSubmittedRef.current = true;
     setTurns(prev => [...prev, emptyTurn]);
 
-    /* Thinking pause tuned to the real concierge's average latency
-       so the carve-out reads at the same tempo as a live round-trip. */
-    const THINK_MS = 2200;
-
     window.setTimeout(() => {
       const typer = createTypewriter(id);
       typer.push(starter.a);
@@ -3039,14 +2956,14 @@ export function AskUxCore({ lang }: { lang: Lang }) {
               ? {
                   ...tt,
                   answer: starter.a,
-                  citations: starter.cards,
+                  citations: cardsFor(starter.cards, lang),
                   isStreaming: false,
                 }
               : tt,
           ),
         );
       });
-    }, THINK_MS);
+    }, CANNED_PAUSE_MS);
   };
 
   const runQuery = async (query: string, replaceTurnId?: string) => {
@@ -3075,11 +2992,22 @@ export function AskUxCore({ lang }: { lang: Lang }) {
        get a hand-crafted answer rendered locally — no LLM call, no
        drift. Same think-pause + typewriter as homepage starters so it
        reads like a live response. Fires on any page. */
-    const identityHit = matchIdentityTrigger(query, lang);
+    const identityHit = matchIdentityTrigger(
+      query,
+      lang,
+      turns.some(tt => tt.id !== replaceTurnId && tt.query && tt.answer),
+    );
     if (identityHit) {
       trackEvent('identity_trigger_hit', {
         lang,
         key: identityHit.key,
+      });
+      /* This answer never reaches the server, so the server cannot log it. */
+      postCopilotEvent({
+        kind: 'canned_answer',
+        threadId: threadIdRef.current,
+        lang,
+        meta: { key: identityHit.key },
       });
       window.setTimeout(() => {
         const typer = createTypewriter(id);
@@ -3099,7 +3027,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
           );
           setLoading(false);
         });
-      }, 2200);
+      }, CANNED_PAUSE_MS);
       return;
     }
 
@@ -3261,7 +3189,11 @@ export function AskUxCore({ lang }: { lang: Lang }) {
         c.url === citation.url ? { ...c, picked: true } : c,
       ),
     }));
+    /* A phone panel covers the page, so it closes to show what was opened.
+       The next page reads this flag, not the saved state below. */
+    if (isMobile) writeOpenFlag(false);
     if (samePath && hasHash) {
+      if (isMobile) setOpen(false);
       setTurns(updatedTurns);
       saveState({
         open: !isMobile,
@@ -3402,6 +3334,12 @@ export function AskUxCore({ lang }: { lang: Lang }) {
     trackEvent('pill_open', {
       hasHistory: turns.length > 0,
       relevancePrompt: awaitingRelevance,
+    });
+    postCopilotEvent({
+      kind: 'panel_open',
+      threadId: threadIdRef.current,
+      lang,
+      meta: { hasHistory: turns.length > 0 },
     });
     setAwaitingRelevance(false);
     setOpen(true);
@@ -3907,7 +3845,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
               setTimeout(() => {
                 inputRef.current?.scrollIntoView({
                   block: 'center',
-                  behavior: 'smooth',
+                  behavior: scrollMotion(),
                 });
               }, 250);
             }}

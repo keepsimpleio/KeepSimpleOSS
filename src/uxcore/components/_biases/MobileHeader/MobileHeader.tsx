@@ -17,6 +17,8 @@ import Image from 'next/image';
 import { useRouter } from 'next/router';
 import { FC, useContext, useEffect, useMemo, useState } from 'react';
 
+import WinterToggle from '@components/WinterToggle';
+
 import styles from './MobileHeader.module.scss';
 
 type MobileHeaderProps = {
@@ -160,6 +162,7 @@ const MobileHeader: FC<MobileHeaderProps> = ({
         </a>
       </div>
       <div className={styles.Actions}>
+        <WinterToggle className={styles.themeToggle} />
         <button
           type="button"
           className={styles.themeToggle}

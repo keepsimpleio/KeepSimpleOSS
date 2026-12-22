@@ -1,0 +1,37 @@
+.tree {
+  flex: none;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #5c5650;
+  vertical-align: middle;
+
+  min-width: 24px;
+  min-height: 24px;
+
+  svg {
+    display: block;
+    margin: auto;
+  }
+
+  .star {
+    fill: currentColor;
+  }
+
+  &[aria-pressed='true'] .star {
+    fill: #b83232;
+  }
+
+  &:hover {
+    opacity: 0.75;
+  }
+}
+
+:global(body.darkTheme) .tree {
+  color: #faf6ef;
+
+  &[aria-pressed='true'] .star {
+    fill: #d4504a;
+  }
+}

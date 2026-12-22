@@ -1,7 +1,7 @@
 import classNames from 'classnames';
 import React, { JSX, useCallback, useEffect, useRef, useState } from 'react';
 
-import { descriptionLinkHref } from '@lib/library/descriptionLinks';
+import { descriptionLinkHref } from '@lib/library/bareLinks';
 import { serializeEditorHtml, toEditorHtml } from '@lib/library/richText';
 
 import { Text, TypographyVariant } from '@components/library/atoms/Text';

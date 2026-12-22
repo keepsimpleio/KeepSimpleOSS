@@ -8,6 +8,7 @@ const hy = {
   info2: `կամ նամակով`,
   cancelButtonLabel: `Չեղարկել`,
   submitButtonLabel: `Հաստատել`,
+  submitError: 'Something went wrong. Please try again.',
 };
 
 export default hy;

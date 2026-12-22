@@ -1,5 +1,6 @@
 import classNames from 'classnames';
 import type { GetServerSideProps, NextPage } from 'next';
+import { useRouter } from 'next/router';
 
 import { DEFAULT_SEO } from '@constants/library/seo.config';
 
@@ -7,6 +8,7 @@ import type { StrapiLibraryEntry } from '@local-types/library/library';
 import type { IObject } from '@local-types/library/object';
 import type { LibraryTag } from '@local-types/library/tag';
 
+import { isSearchableLibrary } from '@lib/library/credit';
 import { objectIdFromSlug } from '@lib/library/objectSlug';
 import { librarySeo, objectSeo } from '@lib/library/seo';
 import { readSidebarCollapsedForRequest } from '@lib/library/sidebarPanel';
@@ -41,6 +43,12 @@ type LibraryPageProps = {
   objectMeta: ReturnType<typeof objectSeo> | null;
   /** The shelf it stands on. */
   objectShelf: string | null;
+  /**
+   * Whether this library is offered to search. Only the libraries named in
+   * `isSearchableLibrary` are; the rest stay open to anyone with the link and
+   * tell a crawler to pass.
+   */
+  searchable: boolean;
 };
 
 // Optional catch-all so the library and a single object share one page module:
@@ -60,12 +68,29 @@ const LibraryPage: NextPage<LibraryPageProps> = ({
   object,
   objectMeta,
   objectShelf,
+  searchable,
 }) => {
+  const router = useRouter();
+  // An owner's rename moves the address shallowly: the server props still
+  // carry the old name and the library already on screen, so the page reads
+  // the name from the address and only the name moves. Everything else about
+  // the library stays as loaded.
+  const queryUsername = router.query.username;
+  const addressUsername =
+    (Array.isArray(queryUsername) ? queryUsername[0] : queryUsername) ||
+    username;
+  const renamedInPlace =
+    addressUsername.toLowerCase() !== username.toLowerCase();
+  const pageSeo =
+    renamedInPlace && seo.username
+      ? librarySeo(initialLibrary ?? undefined, addressUsername)
+      : seo;
+
   // At a book's address the page is that book: its own title, its own
   // description, its own cover and its own schema.org entry. Without this all
   // 165 addresses in a library answered with the library's, which reads as one
   // page repeated.
-  const meta = objectMeta ?? seo;
+  const meta = objectMeta ?? pageSeo;
   const pageTitle = meta.title;
 
   return (
@@ -78,6 +103,7 @@ const LibraryPage: NextPage<LibraryPageProps> = ({
           <ShareSelectionProvider>
             <SeoGenerator
               schemaOverride={meta.schema}
+              noIndex={!searchable}
               largeImage
               imageWidth={meta.imageWidth ?? undefined}
               imageHeight={meta.imageHeight ?? undefined}
@@ -105,13 +131,14 @@ const LibraryPage: NextPage<LibraryPageProps> = ({
                 {object && (
                   <ObjectArticle
                     object={object}
-                    username={seo.username ?? username}
-                    ownerName={seo.displayName}
+                    username={pageSeo.username ?? addressUsername}
+                    ownerName={pageSeo.displayName}
                     shelfName={objectShelf}
                   />
                 )}
                 <LibraryTemplate
-                  libraryId={username}
+                  libraryId={addressUsername}
+                  pageLibraryId={username}
                   initialLibrary={initialLibrary}
                 />
               </main>
@@ -146,12 +173,14 @@ export const getServerSideProps: GetServerSideProps<
   let seo = librarySeo();
   let initialLibrary: StrapiLibraryEntry | null = null;
   let initialTags: LibraryTag[] = [];
+  let wasRead = false;
 
   try {
     const view = await getPublicLibraryView(username, requestedId);
     seo = view.seo;
     initialLibrary = view.library;
     initialTags = view.tags;
+    wasRead = true;
   } catch {
     // The page still renders and the browser reads the library itself; only
     // the server's own copy is missing.
@@ -172,6 +201,14 @@ export const getServerSideProps: GetServerSideProps<
         .find(({ entry }) => entry.id === requestedId)
     : undefined;
 
+  // The page is still drawn: its owner may be about to open this library, or
+  // hold the book on a private shelf. A search engine is told there is nothing
+  // here. A move inside the site keeps 200, which the router needs.
+  const isMissing = !initialLibrary || (!!segments?.length && !standing);
+  if (wasRead && isMissing && !context.req.headers['x-nextjs-data']) {
+    context.res.statusCode = 404;
+  }
+
   return {
     props: {
       username,
@@ -182,6 +219,9 @@ export const getServerSideProps: GetServerSideProps<
       object: standing?.entry ?? null,
       objectShelf: standing?.shelf ?? null,
       objectMeta: standing ? objectSeo(standing.entry, seo) : null,
+      // The address decides it, not the library the server managed to read: a
+      // library that failed to load must not become indexable by accident.
+      searchable: isSearchableLibrary(seo.username ?? username),
     },
   };
 };

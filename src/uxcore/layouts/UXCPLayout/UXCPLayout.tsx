@@ -23,6 +23,7 @@ import decisionTable from '@uxcore/data/decisionTable';
 import uxcpLocalization from '@uxcore/data/uxcp';
 import useMobile from '@uxcore/hooks/useMobile';
 import { copyToClipboard } from '@uxcore/lib/helpers';
+import { keepRowDraft } from '@uxcore/lib/rowDraft';
 import { calculateData, generateUXCPLink } from '@uxcore/lib/uxcp-helpers';
 import type {
   QuestionType,
@@ -92,25 +93,26 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
   const [personaName, setPersonaName] = useState<string>('');
   const [selectedReason, setSelectedReason] = useState<string>('');
   const [selectedInstruction, setSelectedInstruction] = useState('');
-  const [firstSaveClick, setFirstSaveClick] = useState(false);
   const [show, setShow] = useState(false);
   const [isInitiated, setIsInitiated] = useState<boolean>(false);
   const [isTeamMember, setIsTeamMember] = useState<boolean>(false);
-  const [temporarySavedData, setTemporarySavedData] = useState<boolean>(false);
   const [personaExistWarning, setPersonaExistWarning] = useState(false);
   const [selectedBiases, setSelectedBiases] = useState<StrapiBiasType[]>([]);
-  const [isGoogleRefferer, setIsGoogleReferrer] = useState(false);
   const [localisedSelectedBiases, setLocalisedSelectedBiases] = useState<
     StrapiBiasType[]
   >([]);
   const [selectedStage, setSelectedStage] = useState<number | null>(null);
   const [selectedBiasesDetails, setSelectedBiasesDetails] = useState([]);
+  const latestDetails = useRef(selectedBiasesDetails);
+  latestDetails.current = selectedBiasesDetails;
+  const latestName = useRef('');
+  latestName.current = personaName;
+  const isCreating = useRef(false);
   const [isChangesUnsaved, setIsChangesUnsaved] = useState('default state');
   const [removableBiasId, setRemovableBiasId] = useState<number | undefined>();
   const [biasWillBeRemoved, setBiasWillBeRemoved] = useState<string | null>(
     null,
   );
-  const [temporarySavedBiases, setTemporarySavedBiases] = useState(null);
   const personaSectionRef = useRef<HTMLDivElement>(null);
   const { title, subSectionTitle, copyURL, copied } = uxcpLocalization[locale];
   const { overWriteText, cancelBtn, pleaseInputName, saveFailed } =
@@ -184,75 +186,52 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
   }, [selectedBiases]);
 
   useEffect(() => {
-    const query = window.location.search.substring(1);
-    const vars = query.split('&');
+    const query = new URLSearchParams(window.location.search);
     const languageSwitched = localStorage.getItem('languageSwitched');
+    let keptBiases = localisedSelectedBiases;
     if (languageSwitched === 'true') {
       const savedBiases = localStorage.getItem('localisedSelectedBiases');
       if (savedBiases) {
-        setLocalisedSelectedBiases(JSON.parse(savedBiases));
+        keptBiases = JSON.parse(savedBiases);
+        setLocalisedSelectedBiases(keptBiases);
       }
       localStorage.removeItem('languageSwitched');
     }
 
-    const data = vars.reduce<{
-      biases: any;
-      name: string;
-      isTeamMember: any;
-    }>(
-      (acc, pair) => {
-        const quesryPair = pair.split('=');
-        // @ts-ignore
-        acc[quesryPair[0]] = quesryPair[1];
-
-        return acc;
-      },
-      {
-        biases: '',
-        name: '',
-        isTeamMember: '',
-      },
-    );
-
-    data.biases = data.biases.split(',').map((n: string) => Number(n));
-    data.isTeamMember = data.isTeamMember === 'true';
+    const linkedNumbers = (query.get('biases') ?? '').split(',').map(Number);
 
     const incomingBiases = biases.filter(({ number }) =>
-      data.biases.includes(number),
+      linkedNumbers.includes(number),
     );
 
     if (isSinglePersona) {
       let biasesToSet = [];
 
-      if (localisedSelectedBiases && localisedSelectedBiases.length > 0) {
+      if (keptBiases && keptBiases.length > 0) {
         biasesToSet = biases.filter(persona =>
-          localisedSelectedBiases.some(bias => bias._id === persona._id),
+          keptBiases.some(bias => bias.number === persona.number),
         );
       } else {
-        biasesToSet = biases.filter(persona =>
-          personaDecisionTable?.some(bias => bias._id === persona._id),
-        );
+        // In the order the owner saved them. A row's `id` is the bias number,
+        // the same in every language; its `_id` belongs to the language the
+        // persona was saved in.
+        biasesToSet = (personaDecisionTable ?? [])
+          .map(row => biases.find(({ number }) => number === row.id))
+          .filter(Boolean);
       }
       setSelectedBiases(biasesToSet);
     } else {
       setSelectedBiases(incomingBiases);
     }
 
-    setPersonaName(decodeURIComponent(data.name));
+    setPersonaName(query.get('name') ?? '');
     if (existingPersonaName) {
       setPersonaName(existingPersonaName);
     }
 
-    setIsTeamMember(data.isTeamMember);
+    setIsTeamMember(query.get('isTeamMember') === 'true');
     setIsInitiated(true);
-  }, [
-    biases,
-    temporarySavedBiases,
-    existingPersonaName,
-    personaDecisionTable,
-    locale,
-    router,
-  ]);
+  }, [biases, existingPersonaName, personaDecisionTable, locale, router]);
 
   const mergeSelectedBiasesWithDetails = (
     localizedBiases: StrapiBiasType[],
@@ -301,7 +280,33 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
     localStorage.removeItem('temporaryBias');
   }
 
-  const saveDecisionTableData = () => {
+  // A saved row whose bias the catalog did not return is not drawn, so it is
+  // carried through the save as it was instead of being dropped by it.
+  const rowsToSave = [
+    ...selectedBiasesDetails,
+    ...(personaDecisionTable ?? []).filter(
+      row => !biases.some(({ number }) => number === row.id),
+    ),
+  ];
+
+  // An edit made while the request was on its way is still unsaved.
+  const markSaved = (sent: typeof selectedBiasesDetails, name: string) => {
+    if (latestDetails.current !== sent || latestName.current !== name) return;
+    setIsChangesUnsaved('saved');
+    setSaved(true);
+  };
+
+  // The visitor's own change to the list of biases, as opposed to the list
+  // being filled from the link or from the saved persona.
+  const changeSelection: typeof setSelectedBiases = next => {
+    setSelectedBiases(next);
+    if (isSinglePersona) setIsChangesUnsaved('unsaved');
+  };
+
+  const saveDecisionTableData = async () => {
+    // Until the list holds the persona just created, a second click would
+    // create it again.
+    if (isCreating.current) return;
     if (findMatchingPersonaName) {
       setPersonaExistWarning(true);
       return;
@@ -310,29 +315,41 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
       setErrorMessage(pleaseInputName);
       return;
     }
+    // Without the list a persona that already exists would be created again.
+    if (!Array.isArray(personas)) {
+      setErrorMessage('');
+      const list = await getPersonaList();
+      if (!Array.isArray(list)) {
+        setErrorMessage(saveFailed);
+        return;
+      }
+      setPersonas(list);
+      if (list.some(persona => persona.name === personaName)) {
+        setPersonaExistWarning(true);
+        return;
+      }
+    }
     if (personaName && personaName.trim() !== '') {
       setErrorMessage('');
       // Confirm "saved" only after the request lands: an optimistic flag
       // would tell the user their persona is safe when it never reached
       // the server.
-      addPersona(
-        personaName,
-        JSON.stringify(selectedBiasesDetails),
-        accountData?.username,
-      )
+      isCreating.current = true;
+      addPersona(personaName, JSON.stringify(rowsToSave), accountData?.username)
         .then(() => {
-          setSaved(true);
-          setIsChangesUnsaved('saved');
-          setFirstSaveClick(true);
-          fetchData();
+          markSaved(selectedBiasesDetails, personaName);
           clearLocalStorageItems();
           setTimeout(() => {
             setSaved(false);
           }, 2000);
+          return fetchData();
         })
         .catch(err => {
           console.error('Persona save failed:', err);
           setErrorMessage(saveFailed);
+        })
+        .finally(() => {
+          isCreating.current = false;
         });
     }
   };
@@ -345,14 +362,13 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
       updatePersona(
         findMatchingPersonaName.id,
         findMatchingPersonaName.name,
-        JSON.stringify(selectedBiasesDetails),
+        JSON.stringify(rowsToSave),
         accountData?.username,
       )
         .then(() => {
           clearLocalStorageItems();
           setPersonaExistWarning(false);
-          setSaved(true);
-          setIsChangesUnsaved('saved');
+          markSaved(selectedBiasesDetails, personaName);
           setTimeout(() => {
             setSaved(false);
           }, 2000);
@@ -364,61 +380,38 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
         });
     }
   };
-  const saveToLocal = (key, value) => {
-    localStorage.setItem(key, value);
-  };
-
-  const loadFromLocal = key => localStorage.getItem(key);
-
   const handleLoginToEditClick = async (
     localReason: string,
     localMethod: string,
     localInstruction: string,
     savedIDNumber: number,
   ) => {
-    saveToLocal('selectedBiases', JSON.stringify(selectedBiases));
-    setTemporarySavedData(true);
     if (
       localReason.length > 0 ||
       localMethod.length > 0 ||
       localInstruction.length > 0
     ) {
-      saveToLocal('localReason', localReason);
-      saveToLocal('localMethod', localMethod);
-      saveToLocal('localInstruction', localInstruction);
-      saveToLocal('savedIDNumber', savedIDNumber);
+      keepRowDraft({
+        biasId: savedIDNumber,
+        reason: localReason,
+        method: localMethod,
+        instruction: localInstruction,
+      });
     }
     setShowLoginModal(true);
     setShow(false);
   };
 
   useEffect(() => {
-    let newDetails = [];
-    if (personaDecisionTable) {
-      setSelectedBiasesDetails(personaDecisionTable);
-    } else {
-      newDetails = mergeSelectedBiasesWithDetails(
-        allLangBiases[locale],
-        selectedBiases,
-        selectedBiasesDetails,
-      );
-      setSelectedBiasesDetails(newDetails);
-    }
-  }, [
-    biases,
-    selectedBiases,
-    locale,
-    personaDecisionTable,
-    temporarySavedData,
-  ]);
-
-  useEffect(() => {
-    if (accountData) {
-      const savedSelectedBiases = loadFromLocal('selectedBiases');
-      if (savedSelectedBiases)
-        setTemporarySavedBiases(JSON.parse(savedSelectedBiases));
-    }
-  }, [accountData]);
+    // The saved table fills a row until the owner edits it; what stands on
+    // screen always wins over what was saved.
+    setSelectedBiasesDetails(
+      mergeSelectedBiasesWithDetails(allLangBiases[locale], selectedBiases, [
+        ...(personaDecisionTable ?? []),
+        ...selectedBiasesDetails,
+      ]),
+    );
+  }, [biases, selectedBiases, locale, personaDecisionTable]);
 
   useEffect(() => {
     if (accountData) {
@@ -435,7 +428,7 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
         window.removeEventListener('beforeunload', handleBeforeUnload);
       };
     }
-  }, [selectedBiasesDetails]);
+  }, [accountData, isChangesUnsaved]);
 
   useEffect(() => {
     const handleBeforeUnload = () => {
@@ -448,21 +441,6 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, []);
-
-  useEffect(() => {
-    const referrer = document.referrer;
-
-    try {
-      const url = new URL(referrer);
-      const provider = url.searchParams.get('provider');
-      setIsGoogleReferrer(
-        url.pathname === '/auth' &&
-          (provider === 'google' || provider === 'discord'),
-      );
-    } catch {
-      setIsGoogleReferrer(false);
-    }
   }, []);
 
   return (
@@ -482,11 +460,15 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
               const matched = biases.filter(b =>
                 biasNumbers.includes(b.number),
               );
-              setSelectedBiases(matched);
+              changeSelection(matched);
               setPersonaName(countryName);
               requestAnimationFrame(() => {
                 personaSectionRef.current?.scrollIntoView({
-                  behavior: 'smooth',
+                  behavior: window.matchMedia(
+                    '(prefers-reduced-motion: reduce)',
+                  ).matches
+                    ? 'auto'
+                    : 'smooth',
                   block: 'start',
                 });
               });
@@ -507,14 +489,14 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
             <div className={styles.PersonaGrid}>
               {!isMobile && (
                 <BiasSearch
-                  onChange={setSelectedBiases}
+                  onChange={changeSelection}
                   biases={biases}
                   selectedBiases={selectedBiases}
                   setRemovableBiasId={setRemovableBiasId}
                 />
               )}
               <SelectionView
-                onChange={setSelectedBiases}
+                onChange={changeSelection}
                 biases={biases}
                 personaName={personaName}
                 selectedBiases={selectedBiases}
@@ -587,8 +569,6 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
             saved={saved}
             saveDecisionTableData={saveDecisionTableData}
             overwriteDecisionTableData={overwriteDecisionTableData}
-            setFirstSaveClick={setFirstSaveClick}
-            firstSaveClick={firstSaveClick}
             setPersonaExistWarning={setPersonaExistWarning}
             errorMessage={errorMessage}
             removableBiasId={removableBiasId}
@@ -596,12 +576,9 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
             setBiasWillBeRemoved={setBiasWillBeRemoved}
             handleLoginToEditClick={handleLoginToEditClick}
             isMatchedPersonaName={findMatchingPersonaName?.name === personaName}
-            loadFromLocal={loadFromLocal}
-            temporarySavedData={temporarySavedData}
             setIsChangesUnsaved={setIsChangesUnsaved}
             setShow={setShow}
             show={!showLoginModal && show}
-            isGoogleRefferer={isGoogleRefferer}
           />
         </section>
         <div className={styles.Motto}>Be Kind. Do Good.</div>

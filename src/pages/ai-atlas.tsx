@@ -1,4 +1,5 @@
 import type { GetStaticProps } from 'next';
+import { useRouter } from 'next/router';
 import React, {
   useEffect,
   useLayoutEffect,
@@ -9,7 +10,15 @@ import React, {
 
 import { adaptGuide, copy, PAGE_TEXT_DEFAULTS } from '@lib/aiAtlas/adapter';
 import bundledGuide from '@lib/aiAtlas/guide.json';
+import {
+  ArticleView,
+  LadderView,
+  Readings,
+  TabLeaves,
+} from '@lib/aiAtlas/readings';
+import readingsData from '@lib/aiAtlas/readings.json';
 import { securityPassage, securityRadii } from '@lib/aiAtlas/securityPassage';
+import { atlasSeo } from '@lib/aiAtlas/seo';
 
 import SeoGenerator from '@components/SeoGenerator';
 
@@ -858,6 +867,18 @@ function InkConsume() {
 }
 
 type ViewMode = 'environment' | 'security';
+/* The header tabs: the map, and the two readings that sit beside it. */
+type Tab = 'atlas' | 'article' | 'ladder';
+const READING_TABS: Tab[] = ['article', 'ladder'];
+/* Each reading has its own address on keepsimple.io: /ai-atlas/thesis and
+   /ai-atlas/ladder. The map stays at /ai-atlas. */
+export const TAB_SLUGS: Record<string, string> = {
+  article: 'thesis',
+  ladder: 'ladder',
+};
+export const tabPath = (tab: Tab) =>
+  tab === 'atlas' ? '/ai-atlas' : '/ai-atlas/' + TAB_SLUGS[tab];
+const bundledReadings = readingsData as Readings;
 
 function DoctrinePanel({ t }: { t: T }) {
   return (
@@ -867,7 +888,7 @@ function DoctrinePanel({ t }: { t: T }) {
       </span>
       <div className="terminal-doctrine" aria-hidden="true">
         <span>守</span>
-        <small>AUTHORITY &amp; EVIDENCE</small>
+        <small>{t.doctrineCaption}</small>
       </div>
     </div>
   );
@@ -1251,6 +1272,13 @@ export function AiAtlasApp({
   initialGuide = null,
   initialView = 'environment',
   initialFocus = null,
+  initialTab = 'atlas',
+  /* Thesis and Ladder words for this locale; English when not given. */
+  readings = bundledReadings,
+  /* On keepsimple.io a tab is its own page and this navigates to it. Without
+     it (the Terminal's frame) the tabs switch in place and the hash holds
+     the tab. */
+  onTabChange = null,
 }: any = {}) {
   const [data] = useState<any>(() =>
     initialGuide ? adaptGuide(initialGuide) : null,
@@ -1261,6 +1289,28 @@ export function AiAtlasApp({
   const [hoverNode, setHoverNode] = useState<string | null>(null);
   const [linkHoverNode, setLinkHoverNode] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const tabPending = useRef(false);
+  const changeTab = (next: Tab) => {
+    if (next === tab || tabPending.current) return;
+    tabPending.current = true;
+    const stage = document.querySelector('.view-stage');
+    stage?.classList.add('is-leaving');
+    setTimeout(
+      () => {
+        if (onTabChange) {
+          onTabChange(next);
+          return;
+        }
+        setTab(next);
+        setFocusedNode(null);
+        stage?.classList.remove('is-leaving');
+        tabPending.current = false;
+        window.scrollTo({ top: 0 });
+      },
+      matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 240,
+    );
+  };
   const hasHover = useHasHover();
 
   /* mark <body> while AI Atlas is mounted so the global navbar can
@@ -1291,6 +1341,18 @@ export function AiAtlasApp({
     if (typeof window === 'undefined') return;
     const sync = () => {
       const hash = window.location.hash.replace(/^#/, '').toLowerCase();
+      if ((READING_TABS as string[]).includes(hash)) {
+        /* An old #article / #ladder link opens the reading's own page. */
+        if (onTabChange) onTabChange(hash as Tab, true);
+        else {
+          setTab(hash as Tab);
+          setFocusedNode(null);
+        }
+        return;
+      }
+      /* A reading page has no map state to restore from the hash. */
+      if (onTabChange && initialTab !== 'atlas') return;
+      setTab('atlas');
       if (hash === 'security') {
         setViewMode('security');
         setFocusedNode(null);
@@ -1308,21 +1370,29 @@ export function AiAtlasApp({
      entity — protects against typo'd or stale share links. */
   useEffect(() => {
     if (!data || !focusedNode) return;
-    if (!data.dossiers || !data.dossiers[focusedNode]) setFocusedNode(null);
+    if (data.dossiers?.[focusedNode]) return;
+    /* The address is read in lower case, some ids are not: "ring:devEnv". */
+    const id = Object.keys(data.dossiers || {}).find(
+      key => key.toLowerCase() === focusedNode.toLowerCase(),
+    );
+    setFocusedNode(id ?? null);
   }, [data, focusedNode]);
 
   /* state → hash (silent, no history clutter) */
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let desired = '';
-    if (viewMode === 'security') desired = '#security';
+    if (tab !== 'atlas') desired = onTabChange ? '' : '#' + tab;
+    else if (viewMode === 'security') desired = '#security';
     else if (focusedNode) desired = '#' + focusedNode;
     const current = window.location.hash;
     if (current !== desired) {
       const url = window.location.pathname + window.location.search + desired;
-      window.history.replaceState(null, '', url);
+      /* Keep the router's own entry state, so Back between the tab pages
+         still navigates. */
+      window.history.replaceState(window.history.state, '', url);
     }
-  }, [viewMode, focusedNode]);
+  }, [tab, viewMode, focusedNode]);
 
   const metrics = null;
   useEffect(() => {
@@ -1557,538 +1627,574 @@ export function AiAtlasApp({
               </>
             )}
           </div>
-          <span className="meta-intro">{t.welcomeBanner}</span>
-        </div>
-        <div className="meta">
-          <span className="meta-label">{t.metaLabel}</span>
+          <nav className="atlas-tabs" aria-label="Atlas">
+            {(['atlas', ...READING_TABS] as Tab[]).map(k => (
+              <button
+                key={k}
+                type="button"
+                className="atlas-tab"
+                aria-pressed={tab === k}
+                onClick={() => changeTab(k)}
+              >
+                {t['tab' + k[0].toUpperCase() + k.slice(1)]}
+                <TabLeaves />
+              </button>
+            ))}
+          </nav>
         </div>
       </header>
 
-      <div className="workspace--v4">
-        <div className="view-stage" key={viewMode}>
-          {viewMode === 'environment' && (
-            <div
-              className="canvas--orbital"
-              onMouseLeave={() => setHoverNode(null)}
-            >
-              {consuming && <InkConsume />}
+      {tab !== 'atlas' && (
+        <div className="view-stage rd" key={tab}>
+          {tab === 'article' ? (
+            <ArticleView
+              article={readings.article}
+              legend={{ key: t.legendKey, see: t.legendSee }}
+            />
+          ) : (
+            <LadderView ladder={readings.ladder} />
+          )}
+        </div>
+      )}
 
-              <svg
-                viewBox={`${-HALF} ${-HALF - TOP_PAD} ${VIEW} ${VIEW + TOP_PAD + BOT_PAD}`}
-                xmlns="http://www.w3.org/2000/svg"
-                className="orbital-svg"
-                preserveAspectRatio="xMidYMid meet"
+      {tab === 'atlas' && (
+        <div className="workspace--v4">
+          <div className="view-stage" key={viewMode}>
+            {viewMode === 'environment' && (
+              <div
+                className="canvas--orbital"
+                onMouseLeave={() => setHoverNode(null)}
               >
-                {data.projects.members.map((p: any) => (
-                  <TerritoryArc
-                    key={'arc-' + p.id}
-                    project={p}
-                    R={data.territoryR}
-                  />
-                ))}
+                {consuming && <InkConsume />}
 
-                {(() => {
-                  const ringMeta = [
-                    { key: 'order', r: data.order.r, defaultTheta: 90 },
-                    { key: 'devEnv', r: data.devEnv.r, defaultTheta: 270 },
-                    { key: 'projects', r: data.projects.r, defaultTheta: 270 },
-                    {
-                      key: 'territories',
-                      r: data.territoryR,
-                      defaultTheta: 270,
-                    },
-                  ];
-                  return ringMeta.map(rm => {
-                    const cfg = rL(rm.key);
-                    const ringHL = `ring:${rm.key}`;
-                    return (
-                      <Ring
-                        key={rm.key}
-                        r={rm.r}
-                        label={cfg && cfg.label}
-                        theta={(cfg && cfg.theta) || rm.defaultTheta}
-                        offset={cfg && cfg.offset}
-                        ringId={rm.key}
-                        onSelect={onSelect}
-                        hovered={highlightId === ringHL}
-                        dimmed={
-                          !!highlightId &&
-                          highlightId !== ringHL &&
-                          !highlight.has(ringHL)
-                        }
-                      />
-                    );
-                  });
-                })()}
-
-                {data.projects.members.map((p: any) => (
-                  <TerritoryLabel
-                    key={'tl-' + p.id}
-                    project={p}
-                    R={data.territoryR}
-                  />
-                ))}
-
-                {data.reception && (
-                  <>
-                    <Spoke
-                      from={points['globe']}
-                      to={points['reception']}
-                      kind="advisory"
-                      dim={isDim('reception')}
-                      glow={spokeGlow('reception', 'wolf')}
+                <svg
+                  viewBox={`${-HALF} ${-HALF - TOP_PAD} ${VIEW} ${VIEW + TOP_PAD + BOT_PAD}`}
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="orbital-svg"
+                  preserveAspectRatio="xMidYMid meet"
+                >
+                  {data.projects.members.map((p: any) => (
+                    <TerritoryArc
+                      key={'arc-' + p.id}
+                      project={p}
+                      R={data.territoryR}
                     />
-                    <Spoke
-                      from={points['reception']}
-                      to={points['wolf']}
-                      kind="auth"
-                      dim={isDim('reception') || isDim('wolf')}
-                      glow={spokeGlow('reception', 'wolf')}
-                    />
-                  </>
-                )}
+                  ))}
 
-                <defs>
-                  <marker
-                    id="task-arrow"
-                    viewBox="0 0 10 10"
-                    refX="9"
-                    refY="5"
-                    markerWidth="10"
-                    markerHeight="10"
-                    orient="auto"
-                    markerUnits="userSpaceOnUse"
-                  >
-                    <path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--red)" />
-                  </marker>
-                </defs>
-                <g className="task-route" aria-label={t.stagesAria}>
-                  {data.projects.members
-                    .slice(0, -1)
-                    .map((p: any, i: number) => {
-                      const r = data.projects.r * HALF,
-                        start = p.theta + 16,
-                        end = p.theta + 44;
-                      const a = POL(data.projects.r, start),
-                        b = POL(data.projects.r, end);
-                      const active =
-                        selectedStage?.id === p.id ||
-                        (i === 4 &&
-                          selectedStage?.id === data.projects.members[5].id);
+                  {(() => {
+                    const ringMeta = [
+                      { key: 'order', r: data.order.r, defaultTheta: 90 },
+                      { key: 'devEnv', r: data.devEnv.r, defaultTheta: 270 },
+                      {
+                        key: 'projects',
+                        r: data.projects.r,
+                        defaultTheta: 270,
+                      },
+                      {
+                        key: 'territories',
+                        r: data.territoryR,
+                        defaultTheta: 270,
+                      },
+                    ];
+                    return ringMeta.map(rm => {
+                      const cfg = rL(rm.key);
+                      const ringHL = `ring:${rm.key}`;
                       return (
-                        <path
-                          key={p.id}
-                          data-route-from={p.id}
-                          data-route-to={data.projects.members[i + 1].id}
-                          className={
-                            'task-route-segment' + (active ? ' is-current' : '')
+                        <Ring
+                          key={rm.key}
+                          r={rm.r}
+                          label={cfg && cfg.label}
+                          theta={(cfg && cfg.theta) || rm.defaultTheta}
+                          offset={cfg && cfg.offset}
+                          ringId={rm.key}
+                          onSelect={onSelect}
+                          hovered={highlightId === ringHL}
+                          dimmed={
+                            !!highlightId &&
+                            highlightId !== ringHL &&
+                            !highlight.has(ringHL)
                           }
-                          d={`M ${a.x} ${a.y} A ${r} ${r} 0 0 1 ${b.x} ${b.y}`}
-                          markerEnd="url(#task-arrow)"
                         />
                       );
-                    })}
-                </g>
-                {data.projects.members.flatMap((p: any) =>
-                  p.support.map((id: string) => (
+                    });
+                  })()}
+
+                  {data.projects.members.map((p: any) => (
+                    <TerritoryLabel
+                      key={'tl-' + p.id}
+                      project={p}
+                      R={data.territoryR}
+                    />
+                  ))}
+
+                  {data.reception && (
+                    <>
+                      <Spoke
+                        from={points['globe']}
+                        to={points['reception']}
+                        kind="advisory"
+                        dim={isDim('reception')}
+                        glow={spokeGlow('reception', 'wolf')}
+                      />
+                      <Spoke
+                        from={points['reception']}
+                        to={points['wolf']}
+                        kind="auth"
+                        dim={isDim('reception') || isDim('wolf')}
+                        glow={spokeGlow('reception', 'wolf')}
+                      />
+                    </>
+                  )}
+
+                  <defs>
+                    <marker
+                      id="task-arrow"
+                      viewBox="0 0 10 10"
+                      refX="9"
+                      refY="5"
+                      markerWidth="10"
+                      markerHeight="10"
+                      orient="auto"
+                      markerUnits="userSpaceOnUse"
+                    >
+                      <path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--red)" />
+                    </marker>
+                  </defs>
+                  <g className="task-route" aria-label={t.stagesAria}>
+                    {data.projects.members
+                      .slice(0, -1)
+                      .map((p: any, i: number) => {
+                        const r = data.projects.r * HALF,
+                          start = p.theta + 16,
+                          end = p.theta + 44;
+                        const a = POL(data.projects.r, start),
+                          b = POL(data.projects.r, end);
+                        const active =
+                          selectedStage?.id === p.id ||
+                          (i === 4 &&
+                            selectedStage?.id === data.projects.members[5].id);
+                        return (
+                          <path
+                            key={p.id}
+                            data-route-from={p.id}
+                            data-route-to={data.projects.members[i + 1].id}
+                            className={
+                              'task-route-segment' +
+                              (active ? ' is-current' : '')
+                            }
+                            d={`M ${a.x} ${a.y} A ${r} ${r} 0 0 1 ${b.x} ${b.y}`}
+                            markerEnd="url(#task-arrow)"
+                          />
+                        );
+                      })}
+                  </g>
+                  {data.projects.members.flatMap((p: any) =>
+                    p.support.map((id: string) => (
+                      <g
+                        key={'support-' + p.id + '-' + id}
+                        className={
+                          'stage-support' +
+                          (spokeGlow(id, p.id) ? ' is-current' : '')
+                        }
+                        aria-hidden="true"
+                      >
+                        <Spoke
+                          from={points[id]}
+                          to={points[p.id]}
+                          kind="advisory"
+                          glow={true}
+                          dim={false}
+                        />
+                      </g>
+                    )),
+                  )}
+
+                  {(data.relations || []).map(([a, b]: string[]) => (
                     <g
-                      key={'support-' + p.id + '-' + id}
+                      key={'relation-' + a + '-' + b}
                       className={
-                        'stage-support' +
-                        (spokeGlow(id, p.id) ? ' is-current' : '')
+                        'stage-support' + (spokeGlow(a, b) ? ' is-current' : '')
                       }
                       aria-hidden="true"
                     >
                       <Spoke
-                        from={points[id]}
-                        to={points[p.id]}
+                        from={points[a]}
+                        to={points[b]}
                         kind="advisory"
                         glow={true}
                         dim={false}
                       />
                     </g>
-                  )),
-                )}
-
-                {(data.relations || []).map(([a, b]: string[]) => (
-                  <g
-                    key={'relation-' + a + '-' + b}
-                    className={
-                      'stage-support' + (spokeGlow(a, b) ? ' is-current' : '')
-                    }
-                    aria-hidden="true"
-                  >
-                    <Spoke
-                      from={points[a]}
-                      to={points[b]}
-                      kind="advisory"
-                      glow={true}
-                      dim={false}
-                    />
-                  </g>
-                ))}
-
-                {data.projects.members
-                  .filter((p: any) => p.leadDiamond)
-                  .map((p: any) => (
-                    <Spoke
-                      key={'lp-' + p.id}
-                      from={points[p.id]}
-                      to={points[`lead-${p.id}`]}
-                      kind="lead"
-                      dim={isDim(p.id) || isDim(`lead-${p.id}`)}
-                      glow={spokeGlow(p.id, `lead-${p.id}`)}
-                    />
                   ))}
 
-                {data.projects.members
-                  .filter((p: any) => p.leadDiamond2)
-                  .map((p: any) => (
-                    <Spoke
-                      key={'lp2-' + p.id}
-                      from={points[p.id]}
-                      to={points[`lead2-${p.id}`]}
-                      kind="lead"
-                      dim={isDim(p.id) || isDim(`lead2-${p.id}`)}
-                      glow={spokeGlow(p.id, `lead2-${p.id}`)}
-                    />
-                  ))}
-
-                {data.projects.members.flatMap((p: any) =>
-                  p.children
-                    .filter((c: any) => !c.noSpoke)
-                    .map((c: any) => (
+                  {data.projects.members
+                    .filter((p: any) => p.leadDiamond)
+                    .map((p: any) => (
                       <Spoke
-                        key={'sc-' + c.id}
+                        key={'lp-' + p.id}
                         from={points[p.id]}
-                        to={points[c.id]}
-                        kind={c.external ? 'advisory' : 'deploy'}
-                        cls="wire--mechanism"
-                        dim={!selectedStage || selectedStage.id !== p.id}
-                        glow={spokeGlow(p.id, c.id)}
+                        to={points[`lead-${p.id}`]}
+                        kind="lead"
+                        dim={isDim(p.id) || isDim(`lead-${p.id}`)}
+                        glow={spokeGlow(p.id, `lead-${p.id}`)}
                       />
-                    )),
-                )}
+                    ))}
 
-                <g
-                  className={
-                    'center-mark ' +
-                    (isDim('wolf') ? 'is-dim' : '') +
-                    (focusId === 'wolf' ? ' is-active' : '') +
-                    (!!highlightId && highlight.has('wolf') ? ' is-glow' : '')
-                  }
-                  onClick={() => onSelect('wolf')}
-                  onMouseEnter={() => onSelect('wolf', 'hover')}
-                  onMouseLeave={() => onSelect(null, 'hover')}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <circle
-                    cx="0"
-                    cy="0"
-                    r="86"
-                    fill="var(--paper)"
-                    stroke="var(--red)"
-                    strokeWidth="1.4"
-                  />
-                  <circle
-                    cx="0"
-                    cy="0"
-                    r="76"
-                    fill="none"
-                    stroke="var(--rule-soft)"
-                    strokeWidth="0.6"
-                  />
-                  <circle
-                    cx="0"
-                    cy="0"
-                    r="68"
-                    fill="none"
-                    stroke="var(--rule-faint)"
-                    strokeWidth="0.5"
-                    strokeDasharray="2 4"
-                  />
-                  <text
-                    x="0"
-                    y="-12"
-                    textAnchor="middle"
-                    fontFamily="var(--serif)"
-                    fontSize="40"
-                    fill="var(--red)"
+                  {data.projects.members
+                    .filter((p: any) => p.leadDiamond2)
+                    .map((p: any) => (
+                      <Spoke
+                        key={'lp2-' + p.id}
+                        from={points[p.id]}
+                        to={points[`lead2-${p.id}`]}
+                        kind="lead"
+                        dim={isDim(p.id) || isDim(`lead2-${p.id}`)}
+                        glow={spokeGlow(p.id, `lead2-${p.id}`)}
+                      />
+                    ))}
+
+                  {data.projects.members.flatMap((p: any) =>
+                    p.children
+                      .filter((c: any) => !c.noSpoke)
+                      .map((c: any) => (
+                        <Spoke
+                          key={'sc-' + c.id}
+                          from={points[p.id]}
+                          to={points[c.id]}
+                          kind={c.external ? 'advisory' : 'deploy'}
+                          cls="wire--mechanism"
+                          dim={!selectedStage || selectedStage.id !== p.id}
+                          glow={spokeGlow(p.id, c.id)}
+                        />
+                      )),
+                  )}
+
+                  <g
+                    className={
+                      'center-mark ' +
+                      (isDim('wolf') ? 'is-dim' : '') +
+                      (focusId === 'wolf' ? ' is-active' : '') +
+                      (!!highlightId && highlight.has('wolf') ? ' is-glow' : '')
+                    }
+                    onClick={() => onSelect('wolf')}
+                    onMouseEnter={() => onSelect('wolf', 'hover')}
+                    onMouseLeave={() => onSelect(null, 'hover')}
+                    style={{ cursor: 'pointer' }}
                   >
-                    天
-                  </text>
-                  <text
-                    x="0"
-                    y="22"
-                    textAnchor="middle"
-                    className="center-mark__label"
-                  >
-                    WOLF
-                  </text>
-                  <text
-                    x="0"
-                    y="42"
-                    textAnchor="middle"
-                    className="center-mark__sub"
-                  >
-                    {(data.apex && data.apex.sub) || t.apexFounderFallback}
-                  </text>
-                </g>
-
-                <NodeBody
-                  node={data.order.member}
-                  x={points['order'].x}
-                  y={points['order'].y}
-                  active={focusId === 'order'}
-                  dimmed={isDim('order')}
-                  highlighted={!!highlightId && highlight.has('order')}
-                  hovered={hoverNode === 'order'}
-                  onSelect={onSelect}
-                  w={170}
-                  h={50}
-                />
-
-                {data.reception && (
-                  <>
-                    <GlobeMark
-                      x={points['globe'].x}
-                      y={points['globe'].y}
-                      label={t.publicInternetLabel}
-                      dim={isDim('reception')}
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="86"
+                      fill="var(--paper)"
+                      stroke="var(--red)"
+                      strokeWidth="1.4"
                     />
-                    <TelegramMark
-                      x={points['tg-relay'].x}
-                      y={points['tg-relay'].y}
-                      label={t.telegramLabel}
-                      dim={isDim('reception')}
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="76"
+                      fill="none"
+                      stroke="var(--rule-soft)"
+                      strokeWidth="0.6"
                     />
-                    <NodeBody
-                      node={data.reception.member}
-                      x={points['reception'].x}
-                      y={points['reception'].y}
-                      active={focusId === 'reception'}
-                      dimmed={isDim('reception')}
-                      highlighted={!!highlightId && highlight.has('reception')}
-                      hovered={hoverNode === 'reception'}
-                      onSelect={onSelect}
-                      w={165}
-                      h={42}
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="68"
+                      fill="none"
+                      stroke="var(--rule-faint)"
+                      strokeWidth="0.5"
+                      strokeDasharray="2 4"
                     />
-                  </>
-                )}
+                    <text
+                      x="0"
+                      y="-12"
+                      textAnchor="middle"
+                      fontFamily="var(--serif)"
+                      fontSize="40"
+                      fill="var(--red)"
+                    >
+                      天
+                    </text>
+                    <text
+                      x="0"
+                      y="22"
+                      textAnchor="middle"
+                      className="center-mark__label"
+                    >
+                      WOLF
+                    </text>
+                    <text
+                      x="0"
+                      y="42"
+                      textAnchor="middle"
+                      className="center-mark__sub"
+                    >
+                      {(data.apex && data.apex.sub) || t.apexFounderFallback}
+                    </text>
+                  </g>
 
-                {data.devEnv.members.map((n: any) => (
                   <NodeBody
-                    key={n.id}
-                    node={n}
-                    x={points[n.id].x}
-                    y={points[n.id].y}
-                    active={focusId === n.id}
-                    dimmed={isDim(n.id)}
-                    highlighted={!!highlightId && highlight.has(n.id)}
-                    hovered={hoverNode === n.id}
+                    node={data.order.member}
+                    x={points['order'].x}
+                    y={points['order'].y}
+                    active={focusId === 'order'}
+                    dimmed={isDim('order')}
+                    highlighted={!!highlightId && highlight.has('order')}
+                    hovered={hoverNode === 'order'}
                     onSelect={onSelect}
-                    w={n.id === 'tools' ? 200 : 170}
-                    h={n.sub ? 66 : 48}
+                    w={170}
+                    h={50}
                   />
-                ))}
 
-                {data.projects.members
-                  .filter((p: any) => p.id !== 'terminal')
-                  .map((p: any) => (
-                    <NodeBody
-                      key={p.id}
-                      node={p}
-                      x={points[p.id].x}
-                      y={points[p.id].y}
-                      active={focusId === p.id}
-                      dimmed={isDim(p.id)}
-                      highlighted={!!highlightId && highlight.has(p.id)}
-                      hovered={hoverNode === p.id}
-                      onSelect={onSelect}
-                      w={210}
-                      h={p.sub ? 72 : 52}
-                    />
-                  ))}
-
-                {data.projects.members
-                  .filter((p: any) => p.leadDiamond)
-                  .map((p: any) => {
-                    const id = `lead-${p.id}`;
-                    return (
-                      <NodeBody
-                        key={id}
-                        node={points[id].node}
-                        x={points[id].x}
-                        y={points[id].y}
-                        active={focusId === id}
-                        dimmed={isDim(id)}
-                        highlighted={!!highlightId && highlight.has(id)}
-                        hovered={hoverNode === id}
-                        onSelect={onSelect}
-                        w={140}
-                        h={38}
+                  {data.reception && (
+                    <>
+                      <GlobeMark
+                        x={points['globe'].x}
+                        y={points['globe'].y}
+                        label={t.publicInternetLabel}
+                        dim={isDim('reception')}
                       />
-                    );
-                  })}
-
-                {data.projects.members
-                  .filter((p: any) => p.id === 'terminal')
-                  .map((p: any) => (
-                    <NodeBody
-                      key={p.id}
-                      node={p}
-                      x={points[p.id].x}
-                      y={points[p.id].y}
-                      active={focusId === p.id}
-                      dimmed={isDim(p.id)}
-                      highlighted={!!highlightId && highlight.has(p.id)}
-                      hovered={hoverNode === p.id}
-                      onSelect={onSelect}
-                      w={210}
-                      h={p.sub ? 72 : 52}
-                    />
-                  ))}
-
-                {data.projects.members
-                  .filter((p: any) => p.leadDiamond2)
-                  .map((p: any) => {
-                    const id = `lead2-${p.id}`;
-                    return (
-                      <NodeBody
-                        key={id}
-                        node={points[id].node}
-                        x={points[id].x}
-                        y={points[id].y}
-                        active={focusId === id}
-                        dimmed={isDim(id)}
-                        highlighted={!!highlightId && highlight.has(id)}
-                        hovered={hoverNode === id}
-                        onSelect={onSelect}
-                        w={140}
-                        h={38}
+                      <TelegramMark
+                        x={points['tg-relay'].x}
+                        y={points['tg-relay'].y}
+                        label={t.telegramLabel}
+                        dim={isDim('reception')}
                       />
-                    );
-                  })}
-
-                {data.projects.members.flatMap((p: any) =>
-                  p.children.map((c: any) => {
-                    const labelForWidth = c.redacted
-                      ? t.redactedPlaceholder
-                      : c.label;
-                    return (
                       <NodeBody
-                        key={c.id}
-                        node={c}
-                        x={points[c.id].x}
-                        y={points[c.id].y}
-                        active={focusId === c.id}
-                        dimmed={isDim(c.id)}
-                        highlighted={!!highlightId && highlight.has(c.id)}
-                        hovered={hoverNode === c.id}
+                        node={data.reception.member}
+                        x={points['reception'].x}
+                        y={points['reception'].y}
+                        active={focusId === 'reception'}
+                        dimmed={isDim('reception')}
+                        highlighted={
+                          !!highlightId && highlight.has('reception')
+                        }
+                        hovered={hoverNode === 'reception'}
                         onSelect={onSelect}
-                        w={labelForWidth.length > 12 ? 190 : 165}
+                        w={165}
                         h={42}
+                      />
+                    </>
+                  )}
+
+                  {data.devEnv.members.map((n: any) => (
+                    <NodeBody
+                      key={n.id}
+                      node={n}
+                      x={points[n.id].x}
+                      y={points[n.id].y}
+                      active={focusId === n.id}
+                      dimmed={isDim(n.id)}
+                      highlighted={!!highlightId && highlight.has(n.id)}
+                      hovered={hoverNode === n.id}
+                      onSelect={onSelect}
+                      w={n.id === 'tools' ? 200 : 170}
+                      h={n.sub ? 66 : 48}
+                    />
+                  ))}
+
+                  {data.projects.members
+                    .filter((p: any) => p.id !== 'terminal')
+                    .map((p: any) => (
+                      <NodeBody
+                        key={p.id}
+                        node={p}
+                        x={points[p.id].x}
+                        y={points[p.id].y}
+                        active={focusId === p.id}
+                        dimmed={isDim(p.id)}
+                        highlighted={!!highlightId && highlight.has(p.id)}
+                        hovered={hoverNode === p.id}
+                        onSelect={onSelect}
+                        w={210}
+                        h={p.sub ? 72 : 52}
+                      />
+                    ))}
+
+                  {data.projects.members
+                    .filter((p: any) => p.leadDiamond)
+                    .map((p: any) => {
+                      const id = `lead-${p.id}`;
+                      return (
+                        <NodeBody
+                          key={id}
+                          node={points[id].node}
+                          x={points[id].x}
+                          y={points[id].y}
+                          active={focusId === id}
+                          dimmed={isDim(id)}
+                          highlighted={!!highlightId && highlight.has(id)}
+                          hovered={hoverNode === id}
+                          onSelect={onSelect}
+                          w={140}
+                          h={38}
+                        />
+                      );
+                    })}
+
+                  {data.projects.members
+                    .filter((p: any) => p.id === 'terminal')
+                    .map((p: any) => (
+                      <NodeBody
+                        key={p.id}
+                        node={p}
+                        x={points[p.id].x}
+                        y={points[p.id].y}
+                        active={focusId === p.id}
+                        dimmed={isDim(p.id)}
+                        highlighted={!!highlightId && highlight.has(p.id)}
+                        hovered={hoverNode === p.id}
+                        onSelect={onSelect}
+                        w={210}
+                        h={p.sub ? 72 : 52}
+                      />
+                    ))}
+
+                  {data.projects.members
+                    .filter((p: any) => p.leadDiamond2)
+                    .map((p: any) => {
+                      const id = `lead2-${p.id}`;
+                      return (
+                        <NodeBody
+                          key={id}
+                          node={points[id].node}
+                          x={points[id].x}
+                          y={points[id].y}
+                          active={focusId === id}
+                          dimmed={isDim(id)}
+                          highlighted={!!highlightId && highlight.has(id)}
+                          hovered={hoverNode === id}
+                          onSelect={onSelect}
+                          w={140}
+                          h={38}
+                        />
+                      );
+                    })}
+
+                  {data.projects.members.flatMap((p: any) =>
+                    p.children.map((c: any) => {
+                      const labelForWidth = c.redacted
+                        ? t.redactedPlaceholder
+                        : c.label;
+                      return (
+                        <NodeBody
+                          key={c.id}
+                          node={c}
+                          x={points[c.id].x}
+                          y={points[c.id].y}
+                          active={focusId === c.id}
+                          dimmed={isDim(c.id)}
+                          highlighted={!!highlightId && highlight.has(c.id)}
+                          hovered={hoverNode === c.id}
+                          onSelect={onSelect}
+                          w={labelForWidth.length > 12 ? 190 : 165}
+                          h={42}
+                          redactedPlaceholder={t.redactedPlaceholder}
+                        />
+                      );
+                    }),
+                  )}
+
+                  {(() => {
+                    if (
+                      !focusId ||
+                      focusId.startsWith('ring:') ||
+                      !points[focusId]
+                    )
+                      return null;
+                    const node = points[focusId].node;
+                    if (!node) return null;
+                    let w: number, h: number;
+                    if (focusId === 'order') {
+                      w = 170;
+                      h = 50;
+                    } else if (focusId.startsWith('lead-')) {
+                      w = 140;
+                      h = 38;
+                    } else if (
+                      data.devEnv.members.some((n: any) => n.id === focusId)
+                    ) {
+                      w = focusId === 'tools' ? 200 : 170;
+                      h = node.sub ? 66 : 48;
+                    } else if (
+                      data.projects.members.some((p: any) => p.id === focusId)
+                    ) {
+                      w = 210;
+                      h = node.sub ? 72 : 52;
+                    } else {
+                      const lw = node.redacted
+                        ? t.redactedPlaceholder
+                        : node.label;
+                      w = lw.length > 12 ? 190 : 165;
+                      h = 42;
+                    }
+                    return (
+                      <NodeBody
+                        node={node}
+                        x={points[focusId].x}
+                        y={points[focusId].y}
+                        active={focusedNode === focusId}
+                        dimmed={false}
+                        highlighted={!!highlightId && highlight.has(focusId)}
+                        hovered={hoverNode === focusId}
+                        onSelect={onSelect}
+                        w={w}
+                        h={h}
                         redactedPlaceholder={t.redactedPlaceholder}
                       />
                     );
-                  }),
-                )}
+                  })()}
+                </svg>
 
-                {(() => {
-                  if (
-                    !focusId ||
-                    focusId.startsWith('ring:') ||
-                    !points[focusId]
-                  )
-                    return null;
-                  const node = points[focusId].node;
-                  if (!node) return null;
-                  let w: number, h: number;
-                  if (focusId === 'order') {
-                    w = 170;
-                    h = 50;
-                  } else if (focusId.startsWith('lead-')) {
-                    w = 140;
-                    h = 38;
-                  } else if (
-                    data.devEnv.members.some((n: any) => n.id === focusId)
-                  ) {
-                    w = focusId === 'tools' ? 200 : 170;
-                    h = node.sub ? 66 : 48;
-                  } else if (
-                    data.projects.members.some((p: any) => p.id === focusId)
-                  ) {
-                    w = 210;
-                    h = node.sub ? 72 : 52;
-                  } else {
-                    const lw = node.redacted
-                      ? t.redactedPlaceholder
-                      : node.label;
-                    w = lw.length > 12 ? 190 : 165;
-                    h = 42;
-                  }
-                  return (
-                    <NodeBody
-                      node={node}
-                      x={points[focusId].x}
-                      y={points[focusId].y}
-                      active={focusedNode === focusId}
-                      dimmed={false}
-                      highlighted={!!highlightId && highlight.has(focusId)}
-                      hovered={hoverNode === focusId}
-                      onSelect={onSelect}
-                      w={w}
-                      h={h}
-                      redactedPlaceholder={t.redactedPlaceholder}
-                    />
-                  );
-                })()}
-              </svg>
+                <span className="corner corner--tl" />
+                <span className="corner corner--tr" />
+                <span className="corner corner--bl" />
+                <span className="corner corner--br" />
+              </div>
+            )}
 
-              <span className="corner corner--tl" />
-              <span className="corner corner--tr" />
-              <span className="corner corner--bl" />
-              <span className="corner corner--br" />
-            </div>
-          )}
+            {viewMode === 'security' && (
+              <SecurityView t={t} hasHover={hasHover} />
+            )}
+          </div>
 
-          {viewMode === 'security' && (
-            <SecurityView t={t} hasHover={hasHover} />
-          )}
+          <aside className="rail">
+            {viewMode === 'security' ? (
+              <DoctrinePanel t={t} />
+            ) : (
+              <Legend t={t} />
+            )}
+            <ViewToggle mode={viewMode} setMode={setViewMode} t={t} />
+            <label className="topic-picker">
+              {t.topicsLabel}
+              <select
+                value={focusedNode || ''}
+                onChange={e => {
+                  setViewMode('environment');
+                  setFocusedNode(e.target.value || null);
+                }}
+              >
+                <option value="">{t.topicsPlaceholder}</option>
+                {Object.entries(data.dossiers).map(([id, d]: any) => (
+                  <option key={id} value={id}>
+                    {d.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Dossier
+              data={dossier}
+              onSelect={onSelect}
+              dossiers={data.dossiers}
+              readMoreHint={t.readMoreHint}
+            />
+          </aside>
         </div>
-
-        <aside className="rail">
-          {viewMode === 'security' ? <DoctrinePanel t={t} /> : <Legend t={t} />}
-          <ViewToggle mode={viewMode} setMode={setViewMode} t={t} />
-          <label className="topic-picker">
-            Topics
-            <select
-              value={focusedNode || ''}
-              onChange={e => {
-                setViewMode('environment');
-                setFocusedNode(e.target.value || null);
-              }}
-            >
-              <option value="">{t.topicsPlaceholder}</option>
-              {Object.entries(data.dossiers).map(([id, d]: any) => (
-                <option key={id} value={id}>
-                  {d.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Dossier
-            data={dossier}
-            onSelect={onSelect}
-            dossiers={data.dossiers}
-            readMoreHint={t.readMoreHint}
-          />
-        </aside>
-      </div>
+      )}
 
       <FeatureModal
-        id={viewMode === 'environment' ? focusedNode : null}
+        id={tab === 'atlas' && viewMode === 'environment' ? focusedNode : null}
         dossiers={data.dossiers}
         onSelect={onSelect}
         onClose={closeModal}
@@ -2110,49 +2216,94 @@ export function AiAtlasApp({
   );
 }
 
-export default function AiAtlasPage({ guide }: { guide: any }) {
+export default function AiAtlasPage({
+  guide,
+  readings: localReadings = null,
+  tab = 'atlas',
+}: {
+  guide: any;
+  readings?: Readings | null;
+  tab?: Tab;
+}) {
+  const router = useRouter();
+  const goTo = (next: Tab, replace?: boolean) =>
+    replace ? router.replace(tabPath(next)) : router.push(tabPath(next));
   /* Words pushed with the guide replace the built-in ones, SEO included. */
   const words = { ...copy, ...PAGE_TEXT_DEFAULTS, ...(guide?.copy || {}) };
+  const seo = atlasSeo({
+    tab,
+    locale: router.locale || 'en',
+    words,
+    readings: localReadings || bundledReadings,
+    domain: process.env.NEXT_PUBLIC_DOMAIN || 'https://keepsimple.io',
+    path: tabPath(tab),
+    atlasPath: tabPath('atlas'),
+    modified: guide?.generatedAt,
+  });
   return (
     <>
       <SeoGenerator
         strapiSEO={{
-          title: words.seoTitle,
-          pageTitle: words.seoTitle,
-          seoTitle: words.seoTitle,
-          description: words.seoDescription,
-          keywords: words.seoKeywords,
+          title: seo.title,
+          pageTitle: seo.title,
+          seoTitle: seo.title,
+          description: seo.description,
+          keywords: seo.keywords,
         }}
-        type="WebPage"
+        schemaOverride={seo.schema}
+        largeImage
+        imageWidth={1200}
+        imageHeight={630}
         ogTags={{
-          ogTitle: words.seoTitle,
-          ogDescription: words.seoDescription,
-          ogType: 'website',
-          ogImageAlt: words.ogImageAlt,
+          ogTitle: seo.title,
+          ogDescription: seo.description,
+          ogType: seo.ogType,
+          ogImageAlt: seo.imageAlt,
           ogImage: {
             data: {
               attributes: {
                 url: '',
-                staticUrl: `${process.env.NEXT_PUBLIC_DOMAIN}/ai-atlas/og.png`,
+                staticUrl: seo.image,
               },
             },
           },
         }}
       />
       <div className="ai-atlas-root">
-        <AiAtlasApp initialGuide={guide} />
+        <AiAtlasApp
+          key={tab}
+          initialGuide={guide}
+          initialTab={tab}
+          readings={localReadings || undefined}
+          onTabChange={goTo}
+        />
       </div>
     </>
   );
 }
 
-export const getStaticProps: GetStaticProps = async () => {
+export const getStaticProps: GetStaticProps = async ({ locale }) => {
   const { readStoredGuide } = await import('@lib/aiAtlas/store');
   const { stripGuide } = await import('@lib/aiAtlas/stripGuide');
   /* A stored guide is checked again against the adapter this build
      ships; one it can no longer draw falls back to the bundled guide. */
   const stored = stripGuide(await readStoredGuide());
-  const guide = 'guide' in stored ? stored.guide : bundledGuide;
+  const english = 'guide' in stored ? stored.guide : bundledGuide;
+  /* Russian replaces the words and keeps the structure; Armenian reads the
+     English Atlas. */
+  if (locale === 'ru') {
+    const { localizeGuide } = await import('@lib/aiAtlas/localize');
+    const ru = (await import('@lib/aiAtlas/ru.json')).default;
+    const ruReadings = (await import('@lib/aiAtlas/readings.ru.json')).default;
+    return {
+      props: {
+        guide: localizeGuide(english, ru as any),
+        readings: ruReadings,
+      },
+      revalidate: 300,
+    };
+  }
+  const guide = english;
   /* The push regenerates the page at once; the timer only covers a
      redeploy, whose build carries the bundled guide until it rolls. */
   return { props: { guide }, revalidate: 300 };

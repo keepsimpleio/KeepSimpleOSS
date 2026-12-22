@@ -15,6 +15,7 @@ const hy = {
   emailError: `Սխալ էլ. հասցե`,
   cancelButtonLabel: `Չեղարկել`,
   submitButtonLabel: `Հաստատել`,
+  submitError: 'Something went wrong. Please try again.',
 };
 
 export default hy;

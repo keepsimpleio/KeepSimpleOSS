@@ -182,5 +182,8 @@ order: never again.
 - `scripts/guard/no-internal-data.mjs` runs from lint-staged on every commit
   and refuses added lines that carry such data. It has no bypass; rewrite the
   line. Its journal is `.internal-data-guard.log` (gitignored).
+- Nothing Wolf said goes to GitHub: no quoted chat, no `--go` words, no
+  private voice in a commit message, PR body, issue or review. Write
+  "authorized by Wolf on <date>" and stop.
 - Public data must not sit under `public/` when the page can bundle it: a
   standalone file is an endpoint anyone can pull.

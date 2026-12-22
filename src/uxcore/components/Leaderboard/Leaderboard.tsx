@@ -1,16 +1,12 @@
+import Tooltip from '@uxcore/components/Tooltip';
+import UXCatPageTitle from '@uxcore/components/UXCatPageTitle';
+import leaderboardPlaceholder from '@uxcore/data/leaderboard';
+import useMobile from '@uxcore/hooks/useMobile';
+import { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
 import React, { FC } from 'react';
-
-import { TRouter } from '@uxcore/local-types/global';
-
-import useMobile from '@uxcore/hooks/useMobile';
-
-import leaderboardPlaceholder from '@uxcore/data/leaderboard';
-
-import Tooltip from '@uxcore/components/Tooltip';
-import UXCatPageTitle from '@uxcore/components/UXCatPageTitle';
 
 import styles from './Leaderboard.module.scss';
 
@@ -25,12 +21,12 @@ const Leaderboard: FC<LeaderboardProps> = ({
   const router = useRouter();
   const { isMobile } = useMobile()[1];
   const { locale } = router as TRouter;
-  const langEn = locale === 'en';
+  const langEn = locale !== 'ru';
 
   const leaderboardDummyContent = leaderboardPlaceholder.en.tableContent;
   const leaderboardHeader = leaderboardPlaceholder.en.tableHeader;
   const { title, info, rankingInfo, leaderboardUnavailable, noData } =
-    leaderboardPlaceholder[locale];
+    leaderboardPlaceholder[locale === 'ru' ? 'ru' : 'en'];
 
   const lastUpdatedTxt = langEn
     ? `(Last updated: ${lastUpdated} hours ago)`

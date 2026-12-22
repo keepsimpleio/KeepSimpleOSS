@@ -2,21 +2,16 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 
 import type {
-  BannedBook,
-  RecommendedPick,
   RecommendedPreference,
   RecommendedShelfState,
 } from '@local-types/library/recommendation';
 
 import {
-  AI_SHELF_BENCH,
-  AI_SHELF_FIT,
   AI_SHELF_MIN_BOOKS,
   AI_SHELF_SIZE,
-  AI_SHELF_STRETCH,
-  arrangeBoard,
   runBoard,
 } from '@lib/library/aishelf/engine';
+import { heldPlaces, landRoll, settle } from '@lib/library/aishelf/land';
 import type { LibraryDigest } from '@lib/library/magic/digest';
 import { digestLibrary, normaliseTitle } from '@lib/library/magic/digest';
 import type { StoredBoard, StoredLibrary } from '@lib/library/magic/store';
@@ -89,40 +84,6 @@ interface Body {
   author?: string;
   on?: boolean;
 }
-
-const isBanned = (banned: BannedBook[], title: string): boolean => {
-  const key = normaliseTitle(title);
-  return banned.some(b => normaliseTitle(b.title) === key);
-};
-
-/** The board without the picks the library has since acquired or the owner
- * has banned, with the bench stepping into the places they leave. */
-const settle = (
-  board: StoredBoard,
-  owned: Set<string>,
-  banned: BannedBook[],
-): StoredBoard => {
-  const gone = (pick: RecommendedPick) =>
-    owned.has(normaliseTitle(pick.title)) || isBanned(banned, pick.title);
-  const bench = board.bench.filter(pick => !gone(pick));
-  const picks: RecommendedPick[] = [];
-  for (const pick of board.picks) {
-    if (!gone(pick)) {
-      picks.push(pick);
-      continue;
-    }
-    const spare =
-      bench.findIndex(b => b.kind === pick.kind) >= 0
-        ? bench.splice(
-            bench.findIndex(b => b.kind === pick.kind),
-            1,
-          )[0]
-        : bench.shift();
-    if (spare) picks.push(spare);
-  }
-  const locked = board.locked.filter(id => picks.some(p => p.id === id));
-  return { ...board, picks, bench, locked };
-};
 
 const stateOf = (
   library: StoredLibrary,
@@ -383,11 +344,17 @@ export default async function handler(
   }
 
   rolling.add(libraryId);
-  stored = await updateLibrary(libraryId, current => ({
-    ...current,
-    rollingSince: new Date().toISOString(),
-    rollNote: null,
-  }));
+  try {
+    stored = await updateLibrary(libraryId, current => ({
+      ...current,
+      rollingSince: new Date().toISOString(),
+      rollNote: null,
+    }));
+  } catch (error) {
+    // No roll began, so the marker must not outlive this request.
+    rolling.delete(libraryId);
+    throw error;
+  }
   await journal({
     mechanism: MECHANISM,
     outcome: 'started',
@@ -401,6 +368,7 @@ export default async function handler(
   void stockTheBoard({
     libraryId,
     digest,
+    owned,
     board: stored.board,
     preference: stored.preference,
     banned: stored.banned.map(b => b.title),
@@ -417,6 +385,7 @@ export default async function handler(
 interface StockRequest {
   libraryId: number;
   digest: LibraryDigest;
+  owned: Set<string>;
   board?: StoredBoard;
   preference: RecommendedPreference;
   banned: string[];
@@ -430,7 +399,7 @@ interface StockRequest {
  * shows when the engine had something to say.
  */
 async function stockTheBoard(request: StockRequest): Promise<void> {
-  const { libraryId, digest, board, preference, banned, books, action } =
+  const { libraryId, digest, owned, board, preference, banned, books, action } =
     request;
   const started = Date.now();
   // The marker the shelf polls on is renewed while the work runs, so a roll
@@ -446,19 +415,8 @@ async function stockTheBoard(request: StockRequest): Promise<void> {
   try {
     // A roll keeps what the owner locked, where they locked it, and deals
     // fresh into every other place.
-    const lockedIds = new Set(board?.locked ?? []);
-    const keep: (RecommendedPick | null)[] = Array.from(
-      { length: AI_SHELF_SIZE },
-      (_, index) => {
-        const pick = board?.picks[index];
-        return pick && lockedIds.has(pick.id) ? pick : null;
-      },
-    );
-    const kept = keep.filter((p): p is RecommendedPick => !!p);
-    const need = {
-      fit: AI_SHELF_FIT - kept.filter(p => p.kind === 'fit').length,
-      stretch: AI_SHELF_STRETCH - kept.filter(p => p.kind === 'stretch').length,
-    };
+    const { kept, need } = heldPlaces(board);
+    const lockedIds = new Set(kept.map(p => p.id));
     const history = [
       ...(board?.history ?? []),
       ...(board?.picks ?? [])
@@ -474,44 +432,28 @@ async function stockTheBoard(request: StockRequest): Promise<void> {
       banned,
     });
 
-    const picks = arrangeBoard(keep, {
-      fit: run.fit.slice(0, Math.max(0, need.fit)),
-      stretch: run.stretch.slice(0, Math.max(0, need.stretch)),
-    });
-    const bench = [
-      ...run.fit.slice(Math.max(0, need.fit)),
-      ...run.stretch.slice(Math.max(0, need.stretch)),
-    ].slice(0, AI_SHELF_BENCH);
-
     const answered = run.fit.length + run.stretch.length > 0;
-    const note = !answered
-      ? run.tracksExhausted
-        ? 'The engine is out of reach right now. Roll again in a while.'
-        : run.cutOff
-          ? 'The engine ran long and the line closed. Roll again.'
-          : 'Nothing could be confirmed this time. Roll again.'
-      : picks.length < AI_SHELF_SIZE
-        ? 'Some candidates could not be confirmed. Roll again to fill the shelf.'
-        : null;
+    const noteFor = (standing: number) =>
+      !answered
+        ? run.tracksExhausted
+          ? 'The engine is out of reach right now. Roll again in a while.'
+          : run.cutOff
+            ? 'The engine ran long and the line closed. Roll again.'
+            : 'Nothing could be confirmed this time. Roll again.'
+        : standing < AI_SHELF_SIZE
+          ? 'Some candidates could not be confirmed. Roll again to fill the shelf.'
+          : null;
 
     // A roll the engine never answered leaves the board as it was, so the
     // next attempt starts from what stands rather than from a failure.
-    await updateLibrary(libraryId, current => ({
-      ...current,
-      calls: withCalls(current, run.calls),
-      rollingSince: null,
-      rollNote: note,
-      board: answered
-        ? {
-            picks,
-            bench,
-            locked: Array.from(lockedIds).filter(id =>
-              picks.some(p => p.id === id),
-            ),
-            history,
-            rolledWith: preference,
-            updatedAt: new Date().toISOString(),
-          }
+    const landed = await updateLibrary(libraryId, current => {
+      const next: StoredBoard = answered
+        ? landRoll(
+            current.board,
+            { fit: run.fit, stretch: run.stretch, history, preference },
+            owned,
+            current.banned,
+          )
         : // A board that failed is still a board: it stands empty and waits
           // for the owner to roll, so a load never spends another call.
           (current.board ?? {
@@ -521,8 +463,17 @@ async function stockTheBoard(request: StockRequest): Promise<void> {
             history,
             rolledWith: preference,
             updatedAt: new Date().toISOString(),
-          }),
-    }));
+          });
+      return {
+        ...current,
+        calls: withCalls(current, run.calls),
+        rollingSince: null,
+        rollNote: noteFor(next.picks.length),
+        board: next,
+      };
+    });
+    const picks = landed.board?.picks ?? [];
+    const bench = landed.board?.bench ?? [];
 
     await journal({
       mechanism: MECHANISM,
@@ -551,11 +502,13 @@ async function stockTheBoard(request: StockRequest): Promise<void> {
       })),
     });
   } catch (error) {
+    // The store itself may be what failed; the journal line below still has
+    // to land, and a rejection here would have nobody to catch it.
     await updateLibrary(libraryId, current => ({
       ...current,
       rollingSince: null,
       rollNote: 'The roll did not go through. Try again.',
-    }));
+    })).catch(() => undefined);
     await journal({
       mechanism: MECHANISM,
       outcome: 'crashed',

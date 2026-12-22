@@ -19,7 +19,9 @@ export type EventKind =
   | 'page_view'
   | 'dwell'
   | 'tab_close'
-  | 'outbound_click';
+  | 'outbound_click'
+  | 'panel_open'
+  | 'canned_answer';
 
 type TrackInput = {
   sid: string;

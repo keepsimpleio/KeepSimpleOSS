@@ -109,14 +109,7 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
       }, 500);
     });
 
-    events.on('routeChangeComplete', url => {
-      if (isIndexingOn && isProduction) {
-        import('react-ga4').then(({ default: ReactGA }) => {
-          ReactGA.set({ page: url });
-          ReactGA.send(url);
-        });
-      }
-
+    events.on('routeChangeComplete', () => {
       clearTimeout(loadingTimer.current);
       setIsVisible(false);
     });
@@ -146,10 +139,13 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
     if (isIndexingOn && isProduction) {
       import('react-ga4').then(({ default: ReactGA }) => {
         ReactGA.initialize(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID);
-        setTimeout(() => {
-          ReactGA.set({ page: window.location.pathname });
-          ReactGA.send(window.location.pathname);
-        }, 0);
+        // Only the landing view is sent here. The GA property counts every
+        // later page change itself (enhanced measurement, browser history
+        // events), so sending those too would count each one twice.
+        ReactGA.send({
+          hitType: 'pageview',
+          page: window.location.pathname + window.location.search,
+        });
       });
     }
   }, []);
@@ -279,6 +275,7 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
     };
   }, [isUxcoreRoute, router.locale]);
 
+  const isUserRoute = router.pathname.startsWith('/user/');
   const isUxcatRoute = router.pathname.startsWith('/uxcat');
 
   useEffect(() => {
@@ -331,15 +328,21 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
     import('../../lib/mixpanel').then(({ default: mixpanel }) => {
       mixpanel.identify(accountData.id);
 
-      const isNewUser =
-        new Date(accountData.createdAt) >= new Date('2025-06-01');
+      const createdAt = new Date(accountData.createdAt);
 
-      if (isNewUser) {
-        mixpanel.track('New User', {
-          id: accountData.id,
-          username: accountData.username,
-          createdAt: accountData.createdAt,
-        });
+      if (createdAt >= new Date('2025-06-01')) {
+        // Counted once, on the day the account was made. It used to go out on
+        // every page load of every account since June 2025.
+        const countedKey = `newUserCounted:${accountData.id}`;
+        const isToday = Date.now() - createdAt.getTime() < 24 * 60 * 60 * 1000;
+        if (isToday && !localStorage.getItem(countedKey)) {
+          localStorage.setItem(countedKey, '1');
+          mixpanel.track('New User', {
+            id: accountData.id,
+            username: accountData.username,
+            createdAt: accountData.createdAt,
+          });
+        }
 
         mixpanel.people.set({
           $name: accountData.username,
@@ -402,6 +405,15 @@ function AppContent({ Component, pageProps: { session, ...pageProps } }: TApp) {
               <Component {...pageProps} />
               <NewUpdateModalContainer />
             </UXCoreLayoutShell>
+          </UXCoreGlobalContext.Provider>
+        ) : isUserRoute ? (
+          // Profile, persona and certificate pages are UX Core pages in the
+          // site's own frame. Without this context they never learn who is
+          // signed in, and an owner is shown their page as a stranger.
+          <UXCoreGlobalContext.Provider value={uxcoreContextValue}>
+            <Layout>
+              <Component {...pageProps} />
+            </Layout>
           </UXCoreGlobalContext.Provider>
         ) : (
           <Layout>

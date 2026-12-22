@@ -1,14 +1,10 @@
 import DOMPurify from 'isomorphic-dompurify';
 
-export function descriptionLinkHref(value: string): string | null {
-  try {
-    const href = /^www\./i.test(value) ? `https://${value}` : value;
-    const url = new URL(href);
-    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
+import {
+  BARE_ADDRESS,
+  descriptionLinkHref,
+  trimAddress,
+} from '@lib/library/bareLinks';
 
 /** Link text nodes only, leaving existing links and formatting intact. */
 export function linkDescriptionUrls(html: string): string {
@@ -37,16 +33,8 @@ export function linkDescriptionUrls(html: string): string {
       const text = node.textContent ?? '';
       const replacement = doc.createDocumentFragment();
       let cursor = 0;
-      for (const match of Array.from(
-        text.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"']+/gi),
-      )) {
-        let label = match[0].replace(/[.,!?;:]+$/, '');
-        while (/[)\]}]$/.test(label)) {
-          const end = label.slice(-1);
-          const start = { ')': '(', ']': '[', '}': '{' }[end];
-          if (label.split(end).length <= label.split(start).length) break;
-          label = label.slice(0, -1);
-        }
+      for (const match of Array.from(text.matchAll(BARE_ADDRESS))) {
+        const label = trimAddress(match[0]);
         const href = descriptionLinkHref(label);
         if (!href) continue;
         replacement.append(text.slice(cursor, match.index));
