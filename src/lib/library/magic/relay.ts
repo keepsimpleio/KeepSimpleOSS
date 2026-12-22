@@ -46,6 +46,8 @@ export interface RelayRequest {
   prompt: string;
   maxTokens: number;
   effort?: RelayEffort;
+  /** How often the answer is asked for, when a person is waiting on it. */
+  pollMs?: number;
 }
 
 export interface RelayReply {
@@ -234,7 +236,7 @@ async function collect(
 ): Promise<RelayReply | 'lost'> {
   let lastPollError = '';
   while (Date.now() < deadline) {
-    await sleep(POLL_MS);
+    await sleep(request.pollMs ?? POLL_MS);
     let asked: Response;
     try {
       asked = await fetch(poll, {

@@ -8,6 +8,8 @@ Record the approved batch, target, frontend SHA, CMS SHA (or explicit unchanged 
 
 Run `yarn check:library` for source regressions. This uses Node and TypeScript, no browser or new testing framework. CI runs it on pull requests once this branch is merged. Until then the operator must run it locally.
 
+Run `yarn check:edge` before every release. It compares the Cloudflare address ranges in `src/lib/clientIp.ts` with the published list; a mismatch miscounts visitors in the rate limits, so update the list first.
+
 Run `node scripts/release/library-release-check.cjs inspect TARGET OWNER_ID LIBRARY_ID` against the actual target/account. It checks the known database identity, exact schema fields, ownership, actual role permission, account feature flag, public read and private preference omission. Missing fields fail even if HTTP returns200. This command is read-only and is not an end-to-end certificate.
 
 Before a release touching schema/data or permissions, create a target CMS backup through keepsimple-ctl and record its artifact. Capture content with `node scripts/release/library-release-check.cjs capture TARGET UNIQUE.json`. The file is created exclusively, under ignored docs/release-audits, with mode0600. It contains ids/fingerprints, not content or credentials. Do not overwrite a baseline.

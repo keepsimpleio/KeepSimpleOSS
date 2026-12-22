@@ -264,7 +264,10 @@ type Persisted = {
   pendingLanding?: PendingLanding | null;
 };
 
-const loadState = (): Persisted | null => {
+/* An answer that is already here waits only long enough to be seen arriving. */
+const CANNED_PAUSE_MS = 400;
+
+const loadState = (lang: Lang): Persisted | null => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
@@ -272,7 +275,14 @@ const loadState = (): Persisted | null => {
     if (!Array.isArray(data?.turns)) return null;
     return {
       open: !!data.open,
-      turns: data.turns.map(t => ({ ...t, isStreaming: false })),
+      turns: data.turns.map(t => ({
+        ...t,
+        isStreaming: false,
+        /* A question the reload cut off has nothing to show, so it gets the
+           error line and its Retry. */
+        error:
+          t.query && !t.answer && !t.error ? TEXT[lang].serverErr : t.error,
+      })),
       awaitingRelevance: !!data.awaitingRelevance,
       pendingLanding: data.pendingLanding ?? null,
     };
@@ -1782,7 +1792,7 @@ const scrollMotion = (): ScrollBehavior =>
     : 'smooth';
 
 export function AskUxCore({ lang }: { lang: Lang }) {
-  const initial = typeof window !== 'undefined' ? loadState() : null;
+  const initial = typeof window !== 'undefined' ? loadState(lang) : null;
   // Restore the open/closed panel per tab so it follows the visitor
   // across page loads (incl. hard reloads into UX Core). A brand-new
   // visit (fresh tab) has no flag and boots closed.
@@ -2235,7 +2245,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
               ),
             );
           });
-        }, 2200);
+        }, CANNED_PAUSE_MS);
         return;
       }
 
@@ -2648,7 +2658,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
               ),
             );
           });
-        }, 2200);
+        }, CANNED_PAUSE_MS);
         return;
       }
     }
@@ -2936,10 +2946,6 @@ export function AskUxCore({ lang }: { lang: Lang }) {
     justSubmittedRef.current = true;
     setTurns(prev => [...prev, emptyTurn]);
 
-    /* Thinking pause tuned to the real concierge's average latency
-       so the carve-out reads at the same tempo as a live round-trip. */
-    const THINK_MS = 2200;
-
     window.setTimeout(() => {
       const typer = createTypewriter(id);
       typer.push(starter.a);
@@ -2957,7 +2963,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
           ),
         );
       });
-    }, THINK_MS);
+    }, CANNED_PAUSE_MS);
   };
 
   const runQuery = async (query: string, replaceTurnId?: string) => {
@@ -3021,7 +3027,7 @@ export function AskUxCore({ lang }: { lang: Lang }) {
           );
           setLoading(false);
         });
-      }, 2200);
+      }, CANNED_PAUSE_MS);
       return;
     }
 

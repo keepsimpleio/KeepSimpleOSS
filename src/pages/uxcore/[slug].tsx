@@ -135,8 +135,10 @@ const UXCoreIds: FC<UXCoreProps> = ({
     const newUrl = `${currentPath}${newHash ? '#' + newHash : ''}`;
     if (router.asPath !== newUrl) {
       // Hash-only change: shallow, no scroll — switching the use case inside
-      // the modal must not refetch the page or jump to the top.
-      router.push(newUrl, undefined, { shallow: true, scroll: false });
+      // the modal must not refetch the page or jump to the top. Replaced, not
+      // pushed: Back would land on the address without the hash, and this
+      // effect would send the visitor forward again.
+      router.replace(newUrl, undefined, { shallow: true, scroll: false });
     }
   }, [isProductView, isOffsecView, router.asPath]);
 

@@ -39,7 +39,14 @@ Public links use `/library/<lowercase-username>` through `libraryPath`.
 Database library ids belong in CMS requests, never in generated navigation or
 copied links. Legacy numeric URLs redirect to the owner username while retaining
 object paths and query strings. Do not restore numeric links to work around a
-failed username lookup; fix the public lookup instead.
+failed username lookup; fix the public lookup instead. A username may be all
+digits, so a numeric address is looked up as a name before it is read as an id.
+
+An address with nothing public behind it (no such library, no such book, a book
+on a private shelf) is drawn as usual and answers 404 to a document request:
+its owner may still open it once signed in, and a search engine must not index
+it. Whether a book is missing for this viewer is decided only after the
+browser's own signed-in read, never on the shelves the server painted.
 
 ## Library access: who creates, who gets the AI, what an operator hides
 
@@ -156,6 +163,12 @@ underline that solidifies on hover and keyboard focus.
 - Scrollbar passport: 12px themed track, `--taupe` thumb on `--white-100`; its space is taken from bottom padding so books stay seated.
 - Stability passport: the header remains visible when folded; its action space is retained, notices are overlaid, and book dimensions stay fixed. Only an explicit fold changes the shelf height. Saved state is supplied with library data before the shelf mounts.
 
+## AI Shelf: a roll lands on the board as it stands
+
+A roll takes minutes and the owner goes on locking, unlocking and banning
+meanwhile. `landRoll` in `src/lib/library/aishelf/land.ts` places the fresh
+picks on the board read at that moment, never on the one the roll started from.
+
 ## AI Shelf account preference contract
 
 `library.aiShelfCollapsed`: boolean, default false, nullable legacy values read as false.
@@ -268,6 +281,8 @@ immediately. Only an explicit mode change changes shelf visibility and geometry.
 
 Description links inherit the surrounding font and color, with a dotted underline.
 Hover and keyboard focus use a solid underline. No geometry or motion changes.
+An address typed as plain text is a link in the dialog and on the book's own
+page alike; both read it through `src/lib/library/bareLinks.ts`.
 URLs keep their visible text and open in a new tab with noopener and noreferrer.
 
 ## Library mobile reading contract

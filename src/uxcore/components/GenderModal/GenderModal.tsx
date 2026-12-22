@@ -1,14 +1,10 @@
-import { useRouter } from 'next/router';
-import { FC, useEffect, useState } from 'react';
-
-import { TRouter } from '@uxcore/local-types/global';
-
 import { userInfoUpdate } from '@uxcore/api/uxcat/settings';
-
-import genderModalData from '@uxcore/data/genderModalData';
-
 import Button from '@uxcore/components/Button';
 import Modal from '@uxcore/components/Modal';
+import genderModalData from '@uxcore/data/genderModalData';
+import { TRouter } from '@uxcore/local-types/global';
+import { useRouter } from 'next/router';
+import { FC, useEffect, useState } from 'react';
 
 import styles from './GenderModal.module.scss';
 
@@ -31,7 +27,7 @@ const GenderModal: FC<GenderModalProps> = ({
   const { locale } = router as TRouter;
 
   const { identifyAs, fancyBadges, male, female, gmail, selectGender, save } =
-    genderModalData[locale];
+    genderModalData[locale === 'ru' ? 'ru' : 'en'];
 
   const genders = [
     {

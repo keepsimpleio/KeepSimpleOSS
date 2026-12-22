@@ -553,6 +553,26 @@ export async function runBoard(
   };
 }
 
+/** The board without its empty places. The last picks that are not held step
+ * into them, so a held one keeps the place it was given. */
+export function closeGaps(
+  slots: (RecommendedPick | null)[],
+  isHeld: (pick: RecommendedPick) => boolean,
+): RecommendedPick[] {
+  const places = [...slots];
+  for (let gap = 0; gap < places.length; gap += 1) {
+    if (places[gap]) continue;
+    for (let last = places.length - 1; last > gap; last -= 1) {
+      const pick = places[last];
+      if (!pick || isHeld(pick)) continue;
+      places[gap] = pick;
+      places[last] = null;
+      break;
+    }
+  }
+  return places.filter((pick): pick is RecommendedPick => !!pick);
+}
+
 /**
  * The board as it stands: locked picks hold the exact places they were in,
  * the free places take the fresh picks, and the three stretch picks are
@@ -592,5 +612,5 @@ export function arrangeBoard(
     const pick = queues[first].shift() ?? queues[second].shift() ?? null;
     slots[index] = pick;
   }
-  return slots.filter((pick): pick is RecommendedPick => !!pick);
+  return closeGaps(slots, pick => keep.includes(pick));
 }

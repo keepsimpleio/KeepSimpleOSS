@@ -1,15 +1,16 @@
-import { useRouter } from 'next/router';
-import React, { FC, useContext, useEffect, useState } from 'react';
-
-import { TRouter } from '@uxcore/local-types/global';
-import {
-  AchievementsTypes,
-  BoardContentTypes,
-  userLevels,
-  UserTypes,
-  uxCatLevels,
-} from '@uxcore/local-types/uxcat-types/types';
-
+import { getBackgroundImages, getCoverImages } from '@uxcore/api/strapi';
+import { UXCatConfigs } from '@uxcore/api/uxcat/configs';
+import { getAllAchievements } from '@uxcore/api/uxcat/get-all-achievements';
+import { getLevels } from '@uxcore/api/uxcat/get-levels';
+import { getNotifications } from '@uxcore/api/uxcat/get-notifications';
+import { getPublicUserInfo } from '@uxcore/api/uxcat/getUser';
+import { getUXCatStatistics } from '@uxcore/api/uxcat/statistics';
+import { getUserInfo } from '@uxcore/api/uxcat/users-me';
+import UXCoreIcon from '@uxcore/assets/icons/UXCoreIcon';
+import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
+import SeoGenerator from '@uxcore/components/SeoGenerator';
+import pageNotFoundData from '@uxcore/data/404';
+import UserProfile from '@uxcore/layouts/UserProfile/UserProfile';
 import {
   enhanceAchievementsWithGroups,
   findAchievementListBySubType,
@@ -20,24 +21,16 @@ import {
   isLevelMilestone,
   normalizeUserData,
 } from '@uxcore/lib/uxcat-helpers';
-
-import { getBackgroundImages, getCoverImages } from '@uxcore/api/strapi';
-import { UXCatConfigs } from '@uxcore/api/uxcat/configs';
-import { getAllAchievements } from '@uxcore/api/uxcat/get-all-achievements';
-import { getLevels } from '@uxcore/api/uxcat/get-levels';
-import { getNotifications } from '@uxcore/api/uxcat/get-notifications';
-import { getPublicUserInfo } from '@uxcore/api/uxcat/getUser';
-import { getUXCatStatistics } from '@uxcore/api/uxcat/statistics';
-import { getUserInfo } from '@uxcore/api/uxcat/users-me';
-
-import pageNotFoundData from '@uxcore/data/404';
-
-import UXCoreIcon from '@uxcore/assets/icons/UXCoreIcon';
-
-import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
-import SeoGenerator from '@uxcore/components/SeoGenerator';
-
-import UserProfile from '@uxcore/layouts/UserProfile/UserProfile';
+import { TRouter } from '@uxcore/local-types/global';
+import {
+  AchievementsTypes,
+  BoardContentTypes,
+  userLevels,
+  UserTypes,
+  uxCatLevels,
+} from '@uxcore/local-types/uxcat-types/types';
+import { useRouter } from 'next/router';
+import React, { FC, useContext, useEffect, useState } from 'react';
 
 import NotFoundPage from '../../404';
 
@@ -141,11 +134,15 @@ const UserId: FC<UserIdProps> = ({
   };
 
   useEffect(() => {
+    // An answer for the profile left behind, or for the visitor's view of the
+    // owner's own one, must not land over the current one.
+    let isCurrent = true;
     const fetchUserData = async () => {
       setLoading(true);
       try {
         if (isOwner) {
           const privateInfo = await getUserInfo();
+          if (!isCurrent) return;
           setUserPrivateInfo(privateInfo);
           setUserInfo(normalizeUserData(privateInfo));
           setUserAchievements(privateInfo?.achieves);
@@ -155,20 +152,25 @@ const UserId: FC<UserIdProps> = ({
           setNextTestTime(privateInfo?.user?.nextTestTime);
         } else {
           const publicUserInfo = await getPublicUserInfo(userId);
+          if (!isCurrent) return;
           setPublicUserInfo(publicUserInfo);
           setUserInfo(normalizeUserData(publicUserInfo));
           setUserAchievements(publicUserInfo?.achieves);
           setUserLevels(publicUserInfo?.levels);
         }
       } catch (err) {
+        if (!isCurrent) return;
         setUserInfo(err.message);
         setUserAchievements(null);
       } finally {
-        setLoading(false);
+        if (isCurrent) setLoading(false);
       }
     };
 
     fetchUserData();
+    return () => {
+      isCurrent = false;
+    };
   }, [userId, accountData?.username]);
 
   useEffect(() => {
@@ -463,11 +465,31 @@ const UserId: FC<UserIdProps> = ({
 };
 export default UserId;
 
-export async function getServerSideProps(context) {
-  const achievementsEn = await getAllAchievements('en', 40);
-  const achievementsRu = await getAllAchievements('ru', 40);
+// Only a plain "no such user" counts: a slow or failing service must not turn
+// a real profile into a missing one.
+const isUserMissing = async (userId: string): Promise<boolean> => {
+  const answer = getPublicUserInfo(encodeURIComponent(userId)).catch(
+    () => null,
+  );
+  const timeout = new Promise<null>(resolve => {
+    setTimeout(() => resolve(null), 2000);
+  });
+  const user = await Promise.race([answer, timeout]);
+  return user?.response?.status === 404;
+};
 
-  const configs = await UXCatConfigs();
+export async function getServerSideProps(context) {
+  const [achievementsEn, achievementsRu, configs, isMissing] =
+    await Promise.all([
+      getAllAchievements('en', 40),
+      getAllAchievements('ru', 40),
+      UXCatConfigs(),
+      isUserMissing(context.params.userId),
+    ]);
+  // A move inside the site keeps 200, which the router needs.
+  if (isMissing && !context.req.headers['x-nextjs-data']) {
+    context.res.statusCode = 404;
+  }
   const uxCatLevels = configs.pointsPerLevel;
   const killSwitcher = configs.TestKillSwitcher;
 

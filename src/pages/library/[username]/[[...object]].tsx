@@ -164,12 +164,14 @@ export const getServerSideProps: GetServerSideProps<
   let seo = librarySeo();
   let initialLibrary: StrapiLibraryEntry | null = null;
   let initialTags: LibraryTag[] = [];
+  let wasRead = false;
 
   try {
     const view = await getPublicLibraryView(username, requestedId);
     seo = view.seo;
     initialLibrary = view.library;
     initialTags = view.tags;
+    wasRead = true;
   } catch {
     // The page still renders and the browser reads the library itself; only
     // the server's own copy is missing.
@@ -189,6 +191,14 @@ export const getServerSideProps: GetServerSideProps<
         )
         .find(({ entry }) => entry.id === requestedId)
     : undefined;
+
+  // The page is still drawn: its owner may be about to open this library, or
+  // hold the book on a private shelf. A search engine is told there is nothing
+  // here. A move inside the site keeps 200, which the router needs.
+  const isMissing = !initialLibrary || (!!segments?.length && !standing);
+  if (wasRead && isMissing && !context.req.headers['x-nextjs-data']) {
+    context.res.statusCode = 404;
+  }
 
   return {
     props: {

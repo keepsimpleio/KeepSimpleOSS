@@ -1,16 +1,13 @@
-import { useRouter } from 'next/router';
-import React, { Fragment, useEffect, useState } from 'react';
-import { Tooltip as ReactTooltip } from 'react-tooltip';
-
-import { TRouter } from '@uxcore/local-types/global';
-
-import { sanitizeHtml } from '@uxcore/lib/sanitizeHtml';
-
-import decisionTable from '@uxcore/data/decisionTable';
-
 import Button from '@uxcore/components/Button';
 import Modal from '@uxcore/components/Modal';
 import Textarea from '@uxcore/components/Textarea';
+import decisionTable from '@uxcore/data/decisionTable';
+import { dropRowDraft } from '@uxcore/lib/rowDraft';
+import { sanitizeHtml } from '@uxcore/lib/sanitizeHtml';
+import { TRouter } from '@uxcore/local-types/global';
+import { useRouter } from 'next/router';
+import React, { Fragment, useState } from 'react';
+import { Tooltip as ReactTooltip } from 'react-tooltip';
 
 import styles from './DecisionTableModal.module.scss';
 
@@ -20,8 +17,6 @@ type BiasUpdates = {
   instruction?: string;
   biasId?: number;
 };
-type LoadFromLocalFunction = (key: string) => string | null;
-
 type DecisionTableModalProps = {
   show: boolean;
   setShow: (show: boolean) => void;
@@ -43,10 +38,7 @@ type DecisionTableModalProps = {
   ) => Promise<void>;
   placeHolderText?: string;
   saveBeforeLogin?: (save: boolean) => void;
-  loadFromLocal: LoadFromLocalFunction;
-  temporarySavedData?: boolean;
   setIsChangesUnsaved?: (isChangesUnsaved: string) => void;
-  isGoogleRefferer?: boolean;
 };
 
 const DecisionTableModal = (props: DecisionTableModalProps) => {
@@ -65,28 +57,10 @@ const DecisionTableModal = (props: DecisionTableModalProps) => {
   const instructions = getTabTitles[0];
   const reasons = getTabTitles[2];
   const methods = getTabTitles[3];
-  const savedLocalID = props.loadFromLocal('savedIDNumber');
-  const savedIDNumber = savedLocalID ? Number(savedLocalID) : null;
-
   const handleClose = () => {
+    dropRowDraft();
     props.setShow(false);
   };
-
-  const savedReason = props.loadFromLocal('localReason');
-  const savedMethod = props.loadFromLocal('localMethod');
-  const savedInstruction = props.loadFromLocal('localInstruction');
-
-  useEffect(() => {
-    if (savedIDNumber && props.id === savedIDNumber) {
-      if (savedReason) setLocalReason(savedReason);
-      if (savedMethod) setLocalMethod(savedMethod);
-      if (savedInstruction) setLocalInstruction(savedInstruction);
-      localStorage.removeItem('localReason');
-      localStorage.removeItem('localMethod');
-      localStorage.removeItem('localInstruction');
-      localStorage.removeItem('savedIDNumber');
-    }
-  }, []);
 
   return (
     <Fragment>

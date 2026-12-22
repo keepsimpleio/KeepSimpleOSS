@@ -15,6 +15,7 @@ import {
   generateSocialLinks,
   updateVH,
 } from '@uxcore/lib/helpers';
+import { isKeyForAnotherControl } from '@uxcore/lib/keyTarget';
 import type {
   QuestionType,
   StrapiBiasType,
@@ -170,7 +171,7 @@ const UXCGModal: FC<TUXCGModal> = ({
     const overflowDefaultValue = isChrome ? 'overlay' : 'auto';
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isOpen) {
+      if (isOpen && !isKeyForAnotherControl(e)) {
         const arrowClickData: any = {};
 
         if (e.key === 'Escape') handleClose();
@@ -310,13 +311,17 @@ const UXCGModal: FC<TUXCGModal> = ({
     ru: answersRu,
     hy: answersHy,
   };
-  const title = titles[locale];
-  const answers = answersByLocale[locale].split('\n');
+  const title = titles[locale] || titleEn;
+  // A missing translation arrives as an empty list.
+  const ownAnswers: unknown = answersByLocale[locale];
+  const answers = String(
+    typeof ownAnswers === 'string' && ownAnswers ? ownAnswers : answersEn,
+  ).split('\n');
   const copyText = isCopied ? copied : copyLink;
 
   const { linkedIn, facebook, tweeter } = generateSocialLinks(
     process.env.NEXT_PUBLIC_DOMAIN + `${routes[locale]}${router.asPath}`,
-    titles[locale],
+    title,
   );
 
   return (

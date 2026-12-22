@@ -97,7 +97,7 @@ export default ToolsPage;
 export const getStaticProps: GetStaticProps = async ({
   locale,
 }: TStaticProps) => {
-  const tools = await getTools(locale);
+  const tools = await getTools(locale === 'ru' ? 'ru' : 'en');
   return {
     props: {
       locale,
