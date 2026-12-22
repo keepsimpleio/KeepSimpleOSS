@@ -10,8 +10,10 @@ import { randomUUID } from 'crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getToken } from 'next-auth/jwt';
 
+import { clientIp } from '@lib/clientIp';
 import { bumpThread, logTurn, markAuthLink } from '@lib/copilotAnalytics';
-import { scrubAny } from '@lib/copilotSafety';
+import { budgetExhausted, scrubAny } from '@lib/copilotSafety';
+import { warmPage } from '@lib/widget/retrieve';
 
 const COOKIE_NAME = 'aux_sid';
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
@@ -99,6 +101,11 @@ export default async function handler(
     }
   } catch {
     /* NextAuth not configured or jwt-decode failed — silent */
+  }
+
+  /* A question may follow: have the page's text ready by then. */
+  if (body.kind === 'panel_open' && !budgetExhausted(clientIp(req))) {
+    void warmPage(body.pageUrl, lang === 'ru' ? 'ru' : 'en');
   }
 
   switch (body.kind) {

@@ -24,8 +24,8 @@ export function AboutLibraryModal(props: AboutLibraryModalProps): JSX.Element {
           Welcome to the Library
         </Text>
         <Text className={styles.text} variant={TypographyVariant.TextRegular}>
-          This is where KeepSimple team members and friends share what they’ve
-          read and watched - books, videos, and ideas worth spreading.
+          Libraries built by readers: books, videos and talks, each with the
+          note that explains why it mattered.
         </Text>
         <Text className={styles.text} variant={TypographyVariant.TextRegular}>
           The goal is to capture knowledge precisely: with descriptions,
