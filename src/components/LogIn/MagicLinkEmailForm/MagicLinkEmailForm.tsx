@@ -1,44 +1,52 @@
 import cn from 'classnames';
-import { useRouter } from 'next/router';
 import { FC, FormEvent, useState } from 'react';
 
 import { getReturnAddress, setRedirectCookie } from '@lib/cookies';
 
 import { requestMagicLink } from '@api/auth';
 
-import auth from '@data/auth';
-
 import styles from './MagicLinkEmailForm.module.scss';
 
+export type MagicLinkFormCopy = Record<
+  | 'divider'
+  | 'emailLabel'
+  | 'emailPlaceholder'
+  | 'submit'
+  | 'submitting'
+  | 'invalidEmail'
+  | 'sentHeading'
+  | 'sentBody'
+  | 'limitReached',
+  string
+>;
+
 interface MagicLinkEmailFormProps {
+  copy: MagicLinkFormCopy;
+  genericError: string;
+  locale: 'en' | 'ru' | 'hy';
   className?: string;
-  initialError?: string;
 }
 
-type Status = 'idle' | 'submitting' | 'sent' | 'limitReached' | 'invalidEmail';
+type Status = 'idle' | 'submitting' | 'sent' | 'limitReached' | 'failed';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const MagicLinkEmailForm: FC<MagicLinkEmailFormProps> = ({
+  copy,
+  genericError,
+  locale,
   className,
-  initialError,
 }) => {
-  const router = useRouter();
-  const locale = router.locale === 'ru' ? 'ru' : 'en';
-  const copy = auth[locale].magicLinkForm;
-
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<Status>('idle');
-  const [errorMessage, setErrorMessage] = useState<string | null>(
-    initialError || null,
-  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = email.trim();
 
     if (!EMAIL_REGEX.test(trimmed)) {
-      setStatus('invalidEmail');
+      setStatus('failed');
       setErrorMessage(copy.invalidEmail);
       return;
     }
@@ -63,15 +71,16 @@ const MagicLinkEmailForm: FC<MagicLinkEmailFormProps> = ({
       }
 
       if (result.status === 400) {
-        setStatus('invalidEmail');
+        setStatus('failed');
         setErrorMessage(copy.invalidEmail);
         return;
       }
     }
 
-    // Any other error: surface as inline validation so the user can retry.
-    setStatus('invalidEmail');
-    setErrorMessage(copy.invalidEmail);
+    // The address was fine and the request failed: say so, or the visitor
+    // keeps correcting an email that has nothing wrong with it.
+    setStatus('failed');
+    setErrorMessage(genericError);
   };
 
   if (status === 'sent') {
@@ -108,34 +117,28 @@ const MagicLinkEmailForm: FC<MagicLinkEmailFormProps> = ({
         data-cy="magic-link-email-form"
         noValidate
       >
-        <div className={styles.fieldGroup}>
-          <label className={styles.label} htmlFor="magic-link-email">
-            {copy.emailLabel}
-          </label>
-          <input
-            id="magic-link-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            className={styles.input}
-            value={email}
-            onChange={e => {
-              setEmail(e.target.value);
-              if (status === 'invalidEmail') {
-                setStatus('idle');
-                setErrorMessage(null);
-              }
-            }}
-            placeholder={copy.emailPlaceholder}
-            required
-            data-cy="magic-link-email-input"
-          />
-        </div>
-        {errorMessage && (
-          <p className={styles.error} data-cy="magic-link-email-error">
-            {errorMessage}
-          </p>
-        )}
+        <input
+          id="magic-link-email"
+          name="email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          className={styles.input}
+          value={email}
+          onChange={e => {
+            setEmail(e.target.value);
+            if (status === 'failed') {
+              setStatus('idle');
+              setErrorMessage(null);
+            }
+          }}
+          placeholder={copy.emailPlaceholder}
+          aria-label={copy.emailLabel}
+          aria-invalid={errorMessage ? true : undefined}
+          aria-describedby="magic-link-email-error"
+          required
+          data-cy="magic-link-email-input"
+        />
         <button
           type="submit"
           className={styles.submit}
@@ -145,6 +148,12 @@ const MagicLinkEmailForm: FC<MagicLinkEmailFormProps> = ({
           {status === 'submitting' ? copy.submitting : copy.submit}
         </button>
       </form>
+      {/* The line is always there, so a message does not move the window. */}
+      <p id="magic-link-email-error" className={styles.error} role="alert">
+        {errorMessage && (
+          <span data-cy="magic-link-email-error">{errorMessage}</span>
+        )}
+      </p>
     </div>
   );
 };

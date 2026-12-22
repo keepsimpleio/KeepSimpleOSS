@@ -1,7 +1,6 @@
 const en = {
   logIn: {
     heading: 'Log In',
-    subtitle: 'Choose one of the options below',
     google: 'Continue with Google',
     discord: 'Continue with Discord',
     twitter: 'Continue with X',

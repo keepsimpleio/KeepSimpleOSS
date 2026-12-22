@@ -1,5 +1,7 @@
+import { accountUrl } from '@lib/session/client';
+
 export async function sendRef(url: string, token: string) {
-  const res = await fetch(url, {
+  const res = await fetch(accountUrl(url), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

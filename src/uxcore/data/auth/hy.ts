@@ -1,7 +1,6 @@
 const hy = {
   logIn: {
     heading: 'Մուտք',
-    subtitle: 'Ընտրեք ստորև բերված տարբերակներից մեկը',
     google: 'Մուտք գործել Google-ով',
     discord: 'Մուտք գործել Discord-ով',
     twitter: 'Մուտք գործել X-ով',

@@ -4,7 +4,7 @@ import { FC, FormEvent, useContext, useState } from 'react';
 
 import { deleteRedirectCookie, getRedirectCookie } from '@lib/cookies';
 
-import { completeMagicLinkRegistration, storeJwtSession } from '@api/auth';
+import { completeMagicLinkRegistration, enterAccount } from '@api/auth';
 
 import auth from '@data/auth';
 
@@ -56,8 +56,8 @@ const MagicLinkProfileForm: FC<MagicLinkProfileFormProps> = ({
     });
 
     if (result.ok) {
-      const { jwt, user } = result.data;
-      storeJwtSession(jwt, user, setAccountData, setToken);
+      const { session, user } = result.data;
+      enterAccount(session, user, setAccountData, setToken);
       const redirectUrl = getRedirectCookie() || '/uxcore';
       deleteRedirectCookie();
       window.location.href = redirectUrl;

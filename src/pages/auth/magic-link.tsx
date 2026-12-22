@@ -3,8 +3,9 @@ import { signOut, useSession } from 'next-auth/react';
 import { FC, useContext, useEffect, useRef, useState } from 'react';
 
 import { deleteRedirectCookie, getRedirectCookie } from '@lib/cookies';
+import { endSession } from '@lib/session/client';
 
-import { consumeMagicLink, storeJwtSession } from '@api/auth';
+import { consumeMagicLink, enterAccount } from '@api/auth';
 
 import auth from '@data/auth';
 
@@ -19,15 +20,6 @@ type ConsumeState =
   | { kind: 'profile'; registrationToken: string; email: string }
   | { kind: 'invalidLink' }
   | { kind: 'blocked'; message?: string };
-
-const tearDownExistingSession = async () => {
-  await signOut({ redirect: false });
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('googleToken');
-  localStorage.removeItem('provider');
-  document.cookie =
-    'accessToken=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure; SameSite=Strict;';
-};
 
 const MagicLinkConsumePage: FC = () => {
   const router = useRouter();
@@ -64,6 +56,9 @@ const MagicLinkConsumePage: FC = () => {
     });
 
     const run = async () => {
+      const hadSession =
+        session.status === 'authenticated' ||
+        !!localStorage.getItem('accessToken');
       const result = await consumeMagicLink(tokenStr);
 
       // strict mode is off in this project; narrow via `'code' in result`
@@ -90,14 +85,13 @@ const MagicLinkConsumePage: FC = () => {
 
       // Only a link that worked replaces the account already signed in: a used
       // or expired one must leave the visitor as they were.
-      const hadSession =
-        session.status === 'authenticated' ||
-        !!localStorage.getItem('accessToken');
+      const data = result.data;
       if (hadSession) {
-        await tearDownExistingSession();
+        await signOut({ redirect: false });
+        // A finished sign-in has already taken the old account's place.
+        if (!('session' in data)) await endSession();
       }
 
-      const data = result.data;
       if ('requiresProfile' in data && data.requiresProfile) {
         setState({
           kind: 'profile',
@@ -107,8 +101,8 @@ const MagicLinkConsumePage: FC = () => {
         return;
       }
 
-      if ('jwt' in data && data.jwt) {
-        storeJwtSession(data.jwt, data.user, setAccountData, setToken);
+      if ('session' in data && data.session) {
+        enterAccount(data.session, data.user, setAccountData, setToken);
         const redirectUrl = getRedirectCookie() || '/uxcore';
         deleteRedirectCookie();
         window.location.href = redirectUrl;

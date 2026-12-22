@@ -1,116 +1,224 @@
+// Same paper, ink and controls as the sign-in window.
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 20px;
   width: 100%;
-  max-width: 420px;
+  max-width: 480px;
+  box-sizing: border-box;
   margin: 0 auto;
-  padding: 2rem 1.5rem;
-  background: #f5f1ea;
+  padding: 32px 28px;
+  background: #fff url('/keepsimple_/assets/landingPage/landing-bg.webp');
   border: 1px solid #ddd7ce;
 }
 
 .heading {
-  font-family: 'Aboreto', Georgia, serif;
-  font-size: 1.5rem;
+  font-family: 'Aboreto-Regular', 'Source-Serif-Regular', serif;
+  font-size: 24px;
   font-weight: 400;
-  letter-spacing: 0.08em;
-  color: #1c1c1a;
+  line-height: 32px;
+  color: #242424;
   margin: 0;
   text-align: center;
 }
 
 .body {
-  font-family: 'Source Serif 4', Georgia, serif;
-  font-size: 1rem;
-  line-height: 1.7;
+  font-family: 'Source-Serif-Regular', serif;
+  font-size: 16px;
+  line-height: 24px;
   color: #5c5650;
   margin: 0;
   text-align: center;
 }
 
 .email {
-  font-family: 'Source Serif 4', Georgia, serif;
-  font-size: 1rem;
-  color: #1c1c1a;
-  text-align: center;
-  word-break: break-all;
+  font-family: 'Source-Serif-Regular', serif;
+  font-size: 16px;
+  color: #242424;
+  overflow-wrap: anywhere;
 }
 
 .fieldGroup {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 8px;
 }
 
 .label {
-  font-family: 'Jost', system-ui, sans-serif;
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #1c1c1a;
+  font-family: 'Source-Serif-Regular', serif;
+  font-size: 14px;
+  line-height: 20px;
+  color: #242424;
 }
 
 .input {
-  font-family: 'Source Serif 4', Georgia, serif;
-  font-size: 1rem;
-  color: #1c1c1a;
+  height: 44px;
+  box-sizing: border-box;
+  font-family: 'Source-Serif-Regular', serif;
+  font-size: 16px;
+  color: #242424;
   background: #faf6ef;
-  border: 1px solid #ddd7ce;
-  padding: 0.75rem 1rem;
-  outline: none;
-  transition: border-color 0.15s ease;
+  border: 1px solid #8a8480;
+  border-radius: 0;
+  padding: 0 16px;
 
-  &:focus {
-    border-color: #b83232;
+  &::placeholder {
+    color: #6f6963;
+    opacity: 1;
   }
 }
 
 .submit {
-  font-family: 'Jost', system-ui, sans-serif;
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #1c1c1a;
-  background: transparent;
-  border: 1px solid #c8c0b5;
-  padding: 0.75rem 1.5rem;
+  min-height: 44px;
+  font-family: 'Source-Serif-Regular', serif;
+  font-size: 16px;
+  line-height: 24px;
+  color: #fff;
+  background-color: #242424;
+  border: 1px solid #242424;
+  border-radius: 0;
+  padding: 8px 24px;
   cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    color 0.2s ease;
+  transition: background-color 0.15s ease;
 
-  &:hover:not(:disabled) {
-    border-color: #b83232;
-    color: #b83232;
+  &:active {
+    background-color: #000;
   }
 
   &:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: 0.6;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled, :active) {
+      background-color: #111;
+    }
+  }
+}
+
+.requestNewLink {
+  min-height: 44px;
+  font-family: 'Source-Serif-Regular', serif;
+  font-size: 16px;
+  line-height: 24px;
+  color: #fff;
+  background-color: #242424;
+  border: 1px solid #242424;
+  border-radius: 0;
+  padding: 8px 24px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:active {
+    background-color: #000;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled, :active) {
+      background-color: #111;
+    }
+  }
+}
+
+.input,
+.submit,
+.requestNewLink {
+  &:focus-visible {
+    outline: 2px solid #b83232;
+    outline-offset: 2px;
   }
 }
 
 .error {
-  font-family: 'Source Serif 4', Georgia, serif;
-  font-size: 0.875rem;
+  font-family: 'Source-Serif-Regular', serif;
+  font-size: 14px;
+  line-height: 20px;
   color: #b83232;
   margin: 0;
   text-align: center;
 }
 
-.requestNewLink {
-  font-family: 'Jost', system-ui, sans-serif;
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #b83232;
-  background: transparent;
-  border: 1px solid #b83232;
-  padding: 0.75rem 1.5rem;
-  cursor: pointer;
-  margin-top: 0.5rem;
+:global(body.darkTheme) {
+  .form {
+    background: #1b1e26
+      url('/keepsimple_/assets/landingPage/landing-dark-bg.webp');
+    border-color: #303338;
+  }
+
+  .heading,
+  .email,
+  .label {
+    color: #fff;
+  }
+
+  .body {
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  .input {
+    color: #fff;
+    background: #151a26;
+    border-color: #7d828c;
+
+    &::placeholder {
+      color: rgba(255, 255, 255, 0.6);
+    }
+  }
+
+  .submit {
+    color: #242424;
+    background-color: #fff;
+    border-color: #fff;
+
+    &:active {
+      background-color: #ddd;
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:disabled, :active) {
+        background-color: #e8e8e8;
+      }
+    }
+  }
+
+  .requestNewLink {
+    color: #242424;
+    background-color: #fff;
+    border-color: #fff;
+
+    &:active {
+      background-color: #ddd;
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:disabled, :active) {
+        background-color: #e8e8e8;
+      }
+    }
+  }
+
+  .error {
+    color: #ff8a8a;
+  }
+
+  .input,
+  .submit,
+  .requestNewLink {
+    &:focus-visible {
+      outline-color: #ff8a8a;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submit,
+  .requestNewLink {
+    transition: none;
+  }
 }

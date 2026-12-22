@@ -1,13 +1,5 @@
-import DiscordIcon from '@uxcore/assets/icons/DiscordIcon';
-import GoogleIcon from '@uxcore/assets/icons/GoogleIcon';
-import MailRuIcon from '@uxcore/assets/icons/MailRuIcon';
-import XIcon from '@uxcore/assets/icons/XIcon';
-import YandexIcon from '@uxcore/assets/icons/YandexIcon';
-import Button from '@uxcore/components/Button';
 import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
-import MagicLinkEmailForm from '@uxcore/components/LogIn/MagicLinkEmailForm';
-import Modal from '@uxcore/components/Modal';
-import decisionTable from '@uxcore/data/decisionTable';
+import auth from '@uxcore/data/auth';
 import { getReturnAddress, setRedirectCookie } from '@uxcore/lib/cookies';
 import { handleMixpanelSignUp, trackLogInSource } from '@uxcore/lib/mixpanel';
 import { TRouter } from '@uxcore/local-types/global';
@@ -15,7 +7,7 @@ import { useRouter } from 'next/router';
 import { signOut, useSession } from 'next-auth/react';
 import { FC, useContext } from 'react';
 
-import styles from './LogInModal.module.scss';
+import LogInPanel from '@components/LogIn/LogInPanel';
 
 type LoginModalProps = {
   setShowModal: (showModal: boolean) => void;
@@ -26,16 +18,6 @@ const LogInModal: FC<LoginModalProps> = ({ setShowModal, source }) => {
   const { accountData } = useContext(GlobalContext);
   const router = useRouter();
   const { data: session } = useSession();
-  const {
-    singInWithGoogle,
-    signInWithDiscord,
-    signInWithTwitter,
-    signInWithMailRu,
-    signInWithYandex,
-    loginText,
-    cancelBtn,
-    login,
-  } = decisionTable[locale];
 
   const handleClose = () => {
     setShowModal(false);
@@ -51,7 +33,6 @@ const LogInModal: FC<LoginModalProps> = ({ setShowModal, source }) => {
       await signOut({ redirect: false });
 
       localStorage.removeItem('accessToken');
-      localStorage.removeItem('provider');
       sessionStorage.clear();
 
       router.replace(`/auth?provider=${provider}`);
@@ -66,55 +47,12 @@ const LogInModal: FC<LoginModalProps> = ({ setShowModal, source }) => {
   };
 
   return (
-    <Modal
-      onClick={handleClose}
-      wrapperClassName={styles.loginWrapper}
-      bodyClassName={styles.loginBody}
-      dataCy={'login-modal'}
-    >
-      <div className={styles.contentWrapper}>
-        <h1 className={styles.title}>{login}</h1>
-        <span className={styles.description}>{loginText}</span>
-        <div className={styles.buttonWrapper}>
-          <a
-            onClick={() => handleProviderSignIn('google', source)}
-            className={styles.link}
-          >
-            <GoogleIcon /> <span>{singInWithGoogle}</span>
-          </a>
-          <a
-            onClick={() => handleProviderSignIn('discord', source)}
-            className={styles.link}
-          >
-            <DiscordIcon /> <span>{signInWithDiscord}</span>
-          </a>
-          <a
-            onClick={() => handleProviderSignIn('twitter', source)}
-            className={styles.link}
-          >
-            <XIcon /> <span>{signInWithTwitter}</span>
-          </a>
-          <a
-            onClick={() => handleProviderSignIn('mailru', source)}
-            className={styles.link}
-          >
-            <MailRuIcon /> <span>{signInWithMailRu}</span>
-          </a>
-          <a
-            onClick={() => handleProviderSignIn('yandex', source)}
-            className={styles.link}
-          >
-            <YandexIcon /> <span>{signInWithYandex}</span>
-          </a>
-          <MagicLinkEmailForm />
-          <Button
-            label={cancelBtn}
-            onClick={handleClose}
-            className={styles.cancelBtn}
-          />
-        </div>
-      </div>
-    </Modal>
+    <LogInPanel
+      copy={auth[locale] ?? auth.en}
+      locale={locale}
+      onClose={handleClose}
+      onProvider={provider => handleProviderSignIn(provider, source)}
+    />
   );
 };
 export default LogInModal;

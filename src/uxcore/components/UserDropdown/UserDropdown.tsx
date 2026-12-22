@@ -1,17 +1,13 @@
+import { logout } from '@uxcore/api/auth';
+import LogInModal from '@uxcore/components/_uxcp/LogInModal';
+import decisionTable from '@uxcore/data/decisionTable';
+import { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import React, { FC, useCallback, useEffect, useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
-
-import { TRouter } from '@uxcore/local-types/global';
-
-import { logout } from '@uxcore/api/auth';
-
-import decisionTable from '@uxcore/data/decisionTable';
-
-import LogInModal from '@uxcore/components/_uxcp/LogInModal';
 
 import 'react-loading-skeleton/dist/skeleton.css';
 import styles from './UserDropdown.module.scss';
@@ -58,7 +54,6 @@ const UserDropdown: FC<UserDropdownProps> = ({
   const handleLogout = useCallback(e => {
     setAccountData(null);
     logout();
-    document.cookie = `accessToken=; path=/; Secure; SameSite=Strict;`;
     toggleDropdownView(e);
   }, []);
 

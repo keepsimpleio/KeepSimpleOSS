@@ -1,14 +1,10 @@
+import { completeMagicLinkRegistration, enterAccount } from '@uxcore/api/auth';
+import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
+import auth from '@uxcore/data/auth';
+import { deleteRedirectCookie, getRedirectCookie } from '@uxcore/lib/cookies';
 import cn from 'classnames';
 import { useRouter } from 'next/router';
 import { FC, FormEvent, useContext, useState } from 'react';
-
-import { deleteRedirectCookie, getRedirectCookie } from '@uxcore/lib/cookies';
-
-import { completeMagicLinkRegistration, storeJwtSession } from '@uxcore/api/auth';
-
-import auth from '@uxcore/data/auth';
-
-import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
 
 import styles from './MagicLinkProfileForm.module.scss';
 
@@ -57,8 +53,8 @@ const MagicLinkProfileForm: FC<MagicLinkProfileFormProps> = ({
     });
 
     if (result.ok) {
-      const { jwt, user } = result.data;
-      storeJwtSession(jwt, user, setAccountData, setToken);
+      const { session, user } = result.data;
+      enterAccount(session, user, setAccountData, setToken);
       const redirectUrl = getRedirectCookie() || '/uxcore';
       deleteRedirectCookie();
       window.location.href = redirectUrl;

@@ -1,12 +1,16 @@
 import { UxCatRoute } from '@uxcore/api/uxcat/configs';
 
+import { accountUrl } from '@lib/session/client';
+
 export const getUXCatSubmitTest = async (
   testId: number,
   questionId: number,
   answerId: number,
   token?: string,
 ) => {
-  const url = `${UxCatRoute}tests/${testId}/questions/${questionId}/${answerId}/submit`;
+  const url = accountUrl(
+    `${UxCatRoute}tests/${testId}/questions/${questionId}/${answerId}/submit`,
+  );
   const body = JSON.stringify({
     timestamp: Date.now(),
     system: 'uxcat',

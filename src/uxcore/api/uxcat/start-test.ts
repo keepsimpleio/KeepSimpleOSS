@@ -1,7 +1,9 @@
 import { requestBody, UxCatRoute } from '@uxcore/api/uxcat/configs';
 
+import { accountUrl } from '@lib/session/client';
+
 export const getUXCatStartTest = async token => {
-  const url = `${UxCatRoute}tests/start`;
+  const url = accountUrl(`${UxCatRoute}tests/start`);
   const headers = token
     ? {
         'Content-Type': 'application/json',

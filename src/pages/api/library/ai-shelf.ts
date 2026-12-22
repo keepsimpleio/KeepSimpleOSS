@@ -21,8 +21,10 @@ import {
   journal,
   MAGIC_DAILY_CALL_CAP,
   readLibrary,
+  type Reservation,
+  reserveCalls,
+  settleCalls,
   updateLibrary,
-  withCalls,
 } from '@lib/library/magic/store';
 import { ownerOfLibrary } from '@lib/library/owner';
 
@@ -69,6 +71,9 @@ const HISTORY_CAP = 200;
  * per host, so a second process cannot start a roll for the same library.
  * Serving this route from replicas would need a real cross-process lock. */
 const rolling = new Set<number>();
+
+/** Two halves, each asking the engine at most twice. */
+const CALLS_PER_BOARD = 4;
 
 /** True when no roll is under way, or the one recorded is old enough that
  * nothing is coming from it. */
@@ -311,7 +316,7 @@ export default async function handler(
     return;
   }
 
-  if (callsToday(stored) >= MAGIC_DAILY_CALL_CAP) {
+  const answerCapped = async () => {
     await journal({
       mechanism: MECHANISM,
       outcome: 'capped',
@@ -326,6 +331,9 @@ export default async function handler(
       'The engine has done its day of work. Roll again tomorrow.',
     );
     res.status(200).json({ ...state, status: 'capped' });
+  };
+  if (callsToday(stored) + CALLS_PER_BOARD > MAGIC_DAILY_CALL_CAP) {
+    await answerCapped();
     return;
   }
 
@@ -344,16 +352,29 @@ export default async function handler(
   }
 
   rolling.add(libraryId);
+  let reservation: Reservation | null = null;
   try {
-    stored = await updateLibrary(libraryId, current => ({
-      ...current,
-      rollingSince: new Date().toISOString(),
-      rollNote: null,
-    }));
+    stored = await updateLibrary(libraryId, current => {
+      const taken = reserveCalls(current, CALLS_PER_BOARD);
+      if (!taken) return current;
+      reservation = taken.reservation;
+      return {
+        ...current,
+        calls: taken.calls,
+        rollingSince: new Date().toISOString(),
+        rollNote: null,
+      };
+    });
   } catch (error) {
     // No roll began, so the marker must not outlive this request.
     rolling.delete(libraryId);
     throw error;
+  }
+  // Magic books asked for in the same moment took the last calls of the day.
+  if (!reservation) {
+    rolling.delete(libraryId);
+    await answerCapped();
+    return;
   }
   await journal({
     mechanism: MECHANISM,
@@ -374,6 +395,7 @@ export default async function handler(
     banned: stored.banned.map(b => b.title),
     books,
     action,
+    reservation,
   });
 
   res.status(200).json({
@@ -391,6 +413,7 @@ interface StockRequest {
   banned: string[];
   books: number;
   action: string;
+  reservation: Reservation;
 }
 
 /**
@@ -399,8 +422,17 @@ interface StockRequest {
  * shows when the engine had something to say.
  */
 async function stockTheBoard(request: StockRequest): Promise<void> {
-  const { libraryId, digest, owned, board, preference, banned, books, action } =
-    request;
+  const {
+    libraryId,
+    digest,
+    owned,
+    board,
+    preference,
+    banned,
+    books,
+    action,
+    reservation,
+  } = request;
   const started = Date.now();
   // The marker the shelf polls on is renewed while the work runs, so a roll
   // that legitimately outlives ROLL_STALE_MS is not declared stale under
@@ -466,7 +498,7 @@ async function stockTheBoard(request: StockRequest): Promise<void> {
           });
       return {
         ...current,
-        calls: withCalls(current, run.calls),
+        calls: settleCalls(current, reservation, run.calls),
         rollingSince: null,
         rollNote: noteFor(next.picks.length),
         board: next,

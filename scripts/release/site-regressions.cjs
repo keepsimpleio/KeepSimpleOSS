@@ -586,6 +586,97 @@ async function checkPageText() {
   assert.equal(await within(Promise.resolve('read'), 1000, 'late'), 'read');
 }
 
+/** The event endpoint is open to anyone: it writes down only what the widget
+ * could have sent, and links an account only when the CMS confirms it. */
+async function checkCopilotEvents() {
+  const turns = [];
+  const links = [];
+  let isUp = true;
+  let asked = 0;
+  const session = load(
+    'src/lib/copilotSession.ts',
+    {
+      crypto: require('node:crypto'),
+      '@lib/session/cookieName': { COPILOT_COOKIE: 'aux_sid' },
+      '@lib/session/server': {
+        cookieJwt: req => req.cookies.ks_session ?? null,
+        handleOf: jwt => jwt,
+      },
+    },
+    {
+      process: { env: {} },
+      AbortSignal,
+      Date,
+      fetch: async () => {
+        asked += 1;
+        return isUp
+          ? { ok: true, status: 200, json: async () => ({ email: 'a@b.c' }) }
+          : { ok: false, status: 502 };
+      },
+    },
+  );
+  const { default: handler } = load('src/pages/api/copilot/event.ts', {
+    '@lib/clientIp': { clientIp: req => req.ip ?? '1' },
+    '@lib/copilotAnalytics': {
+      bumpThread: turn => turns.push(turn),
+      logTurn: turn => turns.push(turn),
+      markAuthLink: link => links.push(link),
+    },
+    '@lib/copilotSafety': { budgetExhausted: () => false, scrubAny: v => v },
+    '@lib/copilotSession': session,
+    '@lib/widget/retrieve': { warmPage: async () => {} },
+  });
+  const send = async (body, rest = {}) => {
+    const res = { status: code => ((res.code = code), res), end: () => {} };
+    res.setHeader = (_, value) => (res.cookie = value);
+    await handler(
+      { method: 'POST', headers: {}, cookies: {}, body, ...rest },
+      res,
+    );
+    await new Promise(resolve => setImmediate(resolve));
+    return res;
+  };
+  const uuid = 'e5b1c7a0-1111-4222-8333-444455556666';
+  // A session id that is not ours is replaced, an unknown thread dropped.
+  const forged = await send(
+    { kind: 'nav', threadId: "x' OR 1", pageUrl: 'u'.repeat(900) },
+    { cookies: { aux_sid: 'somebody-else' } },
+  );
+  assert.equal(forged.code, 204);
+  assert.match(forged.cookie, /^aux_sid=[\da-f-]{36};/);
+  assert.equal(turns[0].threadId, turns[0].sid);
+  assert.equal(turns[0].pageUrl.length, 500);
+  const mine = { cookies: { aux_sid: uuid } };
+  await send({ kind: 'dwell', threadId: uuid, meta: { ms: 5 } }, mine);
+  assert.equal(turns[1].sid, uuid);
+  assert.equal(turns[1].threadId, uuid);
+  assert.deepEqual(turns[1].meta, { ms: 5 });
+  await send({ kind: 'dwell', meta: { x: 'y'.repeat(5000) } }, mine);
+  assert.equal(turns[2].meta, undefined);
+  for (const body of [undefined, {}, { kind: 'question' }, { kind: ['nav'] }]) {
+    assert.equal((await send(body)).code, 400);
+  }
+  assert.equal(turns.length, 3);
+  // A guest links nothing; an outage is asked again; an answer is kept.
+  assert.equal(links.length, 0);
+  const signedIn = { cookies: { aux_sid: uuid, ks_session: 'jwt' } };
+  isUp = false;
+  await send({ kind: 'nav' }, signedIn);
+  assert.equal(links.length, 0);
+  isUp = true;
+  await send({ kind: 'nav' }, signedIn);
+  await send({ kind: 'nav' }, signedIn);
+  assert.equal(links.length, 2);
+  assert.equal(links[0].user, 'a@b.c');
+  assert.equal(asked, 2);
+  // A flood from one address stops, everybody else goes on.
+  let last;
+  for (let i = 0; i < 601; i += 1)
+    last = await send({ kind: 'nav' }, { ip: '9' });
+  assert.equal(last.code, 429);
+  assert.equal((await send({ kind: 'nav' })).code, 204);
+}
+
 checkReturnAddress();
 checkKeyTarget();
 checkPageIdentity();
@@ -595,7 +686,12 @@ checkGreetingCap();
 checkIdentity();
 checkMetaTurns();
 checkSiteFacts();
-Promise.all([checkPageText(), checkCopilotCards(), checkAtlasKnowledge()]).then(
+Promise.all([
+  checkPageText(),
+  checkCopilotCards(),
+  checkAtlasKnowledge(),
+  checkCopilotEvents(),
+]).then(
   () =>
     console.log(JSON.stringify({ event: 'site-regressions', status: 'PASS' })),
   error => {
