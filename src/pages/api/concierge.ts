@@ -40,10 +40,12 @@ import {
 } from '@lib/widget/pageIdentity';
 import {
   callRetrieve,
+  FAILED,
   pageContext,
   pathKey,
   type RawCitation,
   retrieveConfigured,
+  within,
 } from '@lib/widget/retrieve';
 import { asksToConnect, siteFacts } from '@lib/widget/siteFacts';
 import {
@@ -1132,6 +1134,11 @@ function candidateToCitation(
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
+/* How long an answer waits for the search when it can do without it, and for
+   the page's text once the search is done. */
+const SEARCH_WAIT_MS = 6000;
+const PAGE_WAIT_MS = 1500;
+
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
@@ -1310,6 +1317,12 @@ export default async function handler(
      the search found. Neither call rejects. */
   const searching = callRetrieve(retrievalText, userLang);
   const readingPage = pageContext(pageIdentity, userLang);
+  const uxcgSlug = /^\/uxcg\/([^/]+)\/?$/i.exec(
+    pageIdentity.canonicalPath,
+  )?.[1];
+  const readingBridge = uxcgSlug
+    ? getUxcgBridgeEntry(uxcgSlug, userLang).catch(() => null)
+    : null;
 
   /* Safety gate 2 — abuse moderation. One free OpenAI moderation
      call (~50-150ms). Hate/sex/self-harm / violence → polite refusal
@@ -1376,21 +1389,24 @@ export default async function handler(
     isMetaTurn(userQuery) &&
     !asksToConnect(userQuery) &&
     !asksAboutAtlas(userQuery);
-  const [qResult, pageContextSnippets, atlas] = await Promise.all([
-    searching,
-    readingPage,
-    wantsAtlas
-      ? atlasKnowledge(userQuery, userLang, {
-          priorQuestions,
-          openCard: openAtlasCard,
-        })
-      : null,
-  ]);
+  const atlas = wantsAtlas
+    ? await atlasKnowledge(userQuery, userLang, {
+        priorQuestions,
+        openCard: openAtlasCard,
+      })
+    : null;
 
   /* The Atlas and the checked facts do not depend on the search service, so
-     a question about them is answered while it is down. */
+     a question about them is answered while it is down or slow. */
   const facts = siteFacts(retrievalText, userLang);
+  const qResult =
+    atlas || facts
+      ? await within(searching, SEARCH_WAIT_MS, FAILED)
+      : await searching;
+  /* The page's own text helps the answer and is not worth a long wait. */
+  const pageContextSnippets = await within(readingPage, PAGE_WAIT_MS, '');
   if (!qResult.ok && !atlas && !facts) {
+    refundCall(countedDay, ip);
     return res.status(502).json({ error: 'upstream_unreachable' });
   }
 
@@ -1442,17 +1458,7 @@ export default async function handler(
      Strapi-fed bridge so the candidate pool always has a real "go
      deeper inside UXCG" option, even when LightRAG retrieval is
      sparse for the specific question. */
-  const uxcgSlugMatch = /^\/uxcg\/([^/]+)\/?$/i.exec(
-    pageIdentity.canonicalPath,
-  );
-  let uxcgBridge: UxcgBridgeEntry | null = null;
-  if (uxcgSlugMatch) {
-    try {
-      uxcgBridge = await getUxcgBridgeEntry(uxcgSlugMatch[1], userLang);
-    } catch {
-      uxcgBridge = null;
-    }
-  }
+  const uxcgBridge: UxcgBridgeEntry | null = await readingBridge;
 
   const candidates = buildCandidates(
     localeFiltered,

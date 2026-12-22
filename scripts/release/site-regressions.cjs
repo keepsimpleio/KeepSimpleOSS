@@ -78,6 +78,10 @@ function checkDailyShare() {
   assert.equal(budgetExhausted('b'), false);
   assert.equal(budgetExhausted('a'), true);
   recordCall('b');
+  // An outage is given back to both.
+  refundCall(new Date().toISOString().slice(0, 10), 'a');
+  assert.equal(budgetExhausted('a'), false);
+  recordCall('a');
   assert.equal(budgetExhausted('b'), true);
 }
 
@@ -514,7 +518,7 @@ async function checkPageText() {
   let asked = 0;
   let isUp = false;
   let isBroken = false;
-  const { pageContext, warmPage } = load(
+  const { pageContext, warmPage, within } = load(
     'src/lib/widget/retrieve.ts',
     {
       '@lib/widget/catalog': {
@@ -533,6 +537,8 @@ async function checkPageText() {
     {
       URL,
       AbortSignal,
+      setTimeout,
+      clearTimeout,
       process: {
         env: {
           UXCORE_RAG_BASE_URL: 'http://search',
@@ -547,7 +553,7 @@ async function checkPageText() {
           ok: true,
           json: async () => {
             if (isBroken) throw SyntaxError('cut short');
-            return { answer: '', citations: [] };
+            return { answer: 'found', citations: [] };
           },
         };
       },
@@ -575,6 +581,9 @@ async function checkPageText() {
   assert.equal(asked, 3);
   assert.equal(await pageContext(identity('/uxcore/999-invented'), 'en'), '');
   assert.equal(asked, 3);
+  // A slow read gives way to the answer; a quick one is used.
+  assert.equal(await within(new Promise(() => {}), 5, 'late'), 'late');
+  assert.equal(await within(Promise.resolve('read'), 1000, 'late'), 'read');
 }
 
 checkReturnAddress();

@@ -250,11 +250,13 @@ async function collect(
       });
     } catch (error) {
       lastPollError = error instanceof Error ? error.message : 'fetch failed';
+      wait = POLL_MS;
       continue;
     }
     if (asked.status === 404) return 'lost';
     if (!asked.ok) {
       lastPollError = `poll ${asked.status}`;
+      wait = POLL_MS;
       continue;
     }
     const state = (await asked.json().catch(() => null)) as JobState | null;

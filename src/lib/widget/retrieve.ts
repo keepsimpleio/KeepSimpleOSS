@@ -39,7 +39,17 @@ const RETRIEVE_TIMEOUT_MS = 15_000;
 export const retrieveConfigured = (): boolean =>
   !!RAG_BASE && !!CF_ID && !!CF_SECRET;
 
-const FAILED: Retrieved = { answer: '', citations: [], ok: false };
+export const FAILED: Retrieved = { answer: '', citations: [], ok: false };
+
+/** The value if it comes in time, the fallback if it does not. The work
+    itself goes on. */
+export function within<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<T>(resolve => {
+    timer = setTimeout(() => resolve(late), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
 
 export async function callRetrieve(
   text: string,
@@ -93,7 +103,7 @@ async function readPage(
   lang: Lang,
 ): Promise<string | null> {
   const found = await callRetrieve(page[lang], lang);
-  if (!found.ok) return null;
+  if (!found.ok || !found.answer) return null;
   // Only the page's own chunks: the search also returns its neighbours.
   const own = parseChunks(found.answer, await getCatalog()).filter(
     chunk => chunk.pageId === page.id,

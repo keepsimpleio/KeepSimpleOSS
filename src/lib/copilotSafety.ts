@@ -62,12 +62,15 @@ export function recordCall(ip: string): string {
   return k;
 }
 
-/* Gives the site back a call that was counted and then never made. The
-   address keeps its count: the search has run by then. Takes the day
-   recordCall returned, since midnight may pass in between. */
-export function refundCall(k: string): void {
+/* Gives the site back a call that was counted and then never made. A refused
+   question stays on the address, because the search has run by then; an
+   outage is not the visitor's doing, so there the address is given too.
+   Takes the day recordCall returned, since midnight may pass in between. */
+export function refundCall(k: string, ip?: string): void {
   const n = dailyCalls.get(k) ?? 0;
   if (n > 0) dailyCalls.set(k, n - 1);
+  const mine = ip ? (ipCallsToday.get(ip) ?? 0) : 0;
+  if (ip && ipCallsDay === k && mine > 0) ipCallsToday.set(ip, mine - 1);
 }
 
 /* ---------- Daily greeting cap --------------------------------- */
