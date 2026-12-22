@@ -170,8 +170,14 @@ function SortableShelf(props: {
   );
 }
 
+const LOAD_FAILED =
+  'Could not load this library. Check your connection and try again.';
+const SESSION_EXPIRED =
+  'Your session has expired. Reload the page and sign in again.';
+
 export function LibraryTemplate({
   libraryId,
+  pageLibraryId,
   hideSharePanel = false,
   initialLibrary = null,
 }: LibraryTemplateProps) {
@@ -189,6 +195,9 @@ export function LibraryTemplate({
   const [shelfOrderError, setShelfOrderError] = useState<string | null>(null);
   // Set when the URL named an object that is not on any visible shelf.
   const [objectNotice, setObjectNotice] = useState<string | null>(null);
+  // The shelves the server painted are a visitor's. What the viewer may open is
+  // known only once their own read has returned.
+  const [isOwnReadDone, setIsOwnReadDone] = useState(false);
   const { accountData, token } = useAuth();
   const loadSequence = useRef(0);
   const {
@@ -244,14 +253,19 @@ export function LibraryTemplate({
     setIsOwner(isOwner);
   }, [isOwner, setIsOwner]);
 
+  // The library this page stands for. An owner's rename changes `libraryId`
+  // (the name in the address) but not this: same library, new name.
+  const pageKey = pageLibraryId ?? libraryId;
+
   // A new library is a clean slate: the search box, the share selection and
   // guest mode all belonged to the previous page, so none of it carries over.
+  // A rename is not a new library, so it keys off the page, not the name.
   useEffect(() => {
     setSearch('');
     setObjectNotice(null);
     clearSelection();
     setGuestMode(false);
-  }, [libraryId, clearSelection, setGuestMode]);
+  }, [pageKey, clearSelection, setGuestMode]);
 
   // Guest mode lets an owner preview their library exactly as a public visitor
   // sees it. Owner-only data logic (library bootstrap, create-permission gating)
@@ -286,11 +300,11 @@ export function LibraryTemplate({
   // URL param is `/library/[username]` — accept either a numeric id or a username slug.
   const resolveLibraryId = useCallback(async (): Promise<number | null> => {
     if (!libraryId?.trim()) return null;
-    const numeric = Number(libraryId);
-    if (Number.isFinite(numeric)) {
-      return numeric;
-    }
-    return getLibraryIdByUsername(libraryId);
+    // A username may be all digits, so a name is looked for before the number
+    // is taken for an id.
+    const byName = await getLibraryIdByUsername(libraryId);
+    if (byName != null) return byName;
+    return /^\d+$/.test(libraryId.trim()) ? Number(libraryId) : null;
   }, [libraryId]);
 
   const loadLibrary = useCallback(
@@ -326,18 +340,31 @@ export function LibraryTemplate({
           return;
         }
         const result = await getSingleLibrary(resolvedId);
-        if (sequence === loadSequence.current) setLibrary(result?.data ?? null);
+        if (sequence !== loadSequence.current) return;
+        setLibrary(result?.data ?? null);
+        setIsOwnReadDone(true);
+        setObjectNotice(current =>
+          current === LOAD_FAILED || current === SESSION_EXPIRED
+            ? null
+            : current,
+        );
       } catch (e) {
         if (sequence !== loadSequence.current) return;
         // A dead backend must not read as an empty library: that screen
         // invites the owner to "add a first shelf", which would create a
         // second library on top of the one that failed to load.
         console.error('[Library] load failed', e);
-        setLoadError(
+        const message =
           e instanceof LibraryLoadError && e.status === 401
-            ? 'Your session has expired. Reload the page and sign in again.'
-            : 'Could not load this library. Check your connection and try again.',
-        );
+            ? SESSION_EXPIRED
+            : LOAD_FAILED;
+        // A refresh that failed says so beside the shelves already on screen;
+        // it does not take them away.
+        if (options?.silent && libraryRef.current) {
+          setObjectNotice(message);
+          return;
+        }
+        setLoadError(message);
         setLibrary(null);
       } finally {
         if (sequence === loadSequence.current) setIsLoading(false);
@@ -352,13 +379,31 @@ export function LibraryTemplate({
   // (a sign-in, another library) is a real load again.
   const serverPainted = useRef(!!initialLibrary);
 
+  // A rename in place changes the name the library is read by, but not the
+  // library: the re-read is silent and goes by the id already on screen, so
+  // the shelves never leave and the old name is never looked up again.
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
+  const lastRead = useRef({ libraryId, pageKey });
+
   useEffect(() => {
-    void loadLibrary(serverPainted.current ? { silent: true } : undefined);
+    const renamedInPlace =
+      lastRead.current.pageKey === pageKey &&
+      lastRead.current.libraryId !== libraryId;
+    lastRead.current = { libraryId, pageKey };
+    const shownId = libraryRef.current?.id;
+    void loadLibrary(
+      renamedInPlace
+        ? { silent: true, libraryId: shownId ?? undefined }
+        : serverPainted.current
+          ? { silent: true }
+          : undefined,
+    );
     serverPainted.current = false;
     return () => {
       loadSequence.current += 1;
     };
-  }, [loadLibrary, token]);
+  }, [loadLibrary, token, libraryId, pageKey]);
 
   useEffect(() => {
     const onRefetch = (event: Event) => {
@@ -758,7 +803,8 @@ export function LibraryTemplate({
   const activeSlug = Array.isArray(objectParam) ? objectParam[0] : objectParam;
   const requestedObjectId = objectIdFromSlug(activeSlug);
   useEffect(() => {
-    if (isLoading || loadError || requestedObjectId == null) return;
+    if (isLoading || loadError || !isOwnReadDone) return;
+    if (requestedObjectId == null) return;
     const found = shelves.some(shelf =>
       (shelf.attributes.objects?.data ?? []).some(
         o => o.id === requestedObjectId,
@@ -772,7 +818,15 @@ export function LibraryTemplate({
       shallow: true,
       scroll: false,
     });
-  }, [isLoading, loadError, requestedObjectId, shelves, router, ownerUsername]);
+  }, [
+    isLoading,
+    loadError,
+    isOwnReadDone,
+    requestedObjectId,
+    shelves,
+    router,
+    ownerUsername,
+  ]);
 
   // Publish the current library's shelves so the Header's Jump-to nav can
   // render the right list without owning its own fetch. NOTE: no cleanup —

@@ -25,7 +25,6 @@ import { COVER_MAX_BYTES } from '@constants/library/cover';
 
 import type { IAutofillSuggestion } from '@local-types/library/autofill';
 import type { IObject } from '@local-types/library/object';
-import type { IShelf } from '@local-types/library/shelf';
 
 import { notesLabel } from '@lib/library/notesLabel';
 import { isLibraryFullError, isShelfFullError } from '@lib/library/shelfFull';
@@ -37,7 +36,6 @@ import { searchBookSuggestions } from '@api/library/autofill/searchBookSuggestio
 import { createObject } from '@api/library/object/createObject';
 import { reorderObjects } from '@api/library/object/reorderObjects';
 import { updateObject } from '@api/library/object/updateObject';
-import { getShelvesList } from '@api/library/shelf/getShelvesList';
 import { uploadFile } from '@api/library/upload/uploadFile';
 
 import { ArrowIcon, SearchIcon } from '@icons/library/svg';
@@ -94,7 +92,9 @@ function buildDefaults(
     sourceUrl: a.sourceUrl ?? '',
     source: a.source ?? '',
     duration: a.duration ?? undefined,
-    publicationDate: a.publicationDate ? new Date(a.publicationDate) : null,
+    publicationDate: a.publicationDate
+      ? parsePublicationDate(a.publicationDate)
+      : null,
     coverImage: null,
   };
   return populated as unknown as AddObjectFormData;
@@ -170,7 +170,7 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
   const editing = !isCreate && !!object;
   const shelfLocked = defaultShelfId != null && !editing;
   const { accountData } = useAuth();
-  const { currentOwner } = useGlobalState();
+  const { currentOwner, currentShelves } = useGlobalState();
   const { libraryTags, refreshLibraryTags } = useDashboard();
   // The editor only opens on the owner's own library, so the owner published by
   // LibraryTemplate and the signed-in account are the same person; the account
@@ -200,7 +200,12 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
   const [coverNotice, setCoverNotice] = useState<string | null>(null);
 
   const [selectedTags, setSelectedTags] = useState<TagOption[]>([]);
-  const [shelves, setShelves] = useState<IShelf[]>([]);
+  // The shelves of the library on screen. The CMS list also answers with other
+  // people's public shelves.
+  const shelves = useMemo(
+    () => currentShelves.filter(s => s.attributes.type === objectType),
+    [currentShelves, objectType],
+  );
   const [selectedShelfId, setSelectedShelfId] = useState<string | undefined>(
     shelfLocked ? String(defaultShelfId) : undefined,
   );
@@ -456,18 +461,6 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
   }, [editing, object]);
 
   useEffect(() => {
-    if (!config.hasShelf) return;
-    let cancelled = false;
-    getShelvesList(objectType).then(res => {
-      if (cancelled) return;
-      setShelves(res?.data ?? []);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [config.hasShelf, objectType]);
-
-  useEffect(() => {
     if (!editing) return;
     const shelfId = object?.attributes.shelf?.data?.id;
     if (shelfId != null) setSelectedShelfId(String(shelfId));
@@ -605,14 +598,16 @@ export function AddObjectModal(props: AddObjectModalProps): JSX.Element {
       let resultObject: IObject;
 
       if (editing && object) {
+        // A field left out means "no change", so an emptied one goes as null.
         const payload = {
           title: data.title,
-          author: data.author || undefined,
-          description: data.description || undefined,
+          author: data.author || null,
+          description: data.description || null,
           sourceUrl: 'sourceUrl' in data ? data.sourceUrl : undefined,
           source: 'source' in data ? data.source || undefined : undefined,
           duration: 'duration' in data ? data.duration : undefined,
-          publicationDate,
+          publicationDate:
+            objectType === 'book' ? (publicationDate ?? null) : undefined,
           tags,
           shelf,
           ...(coverImageId !== undefined ? { coverImage: coverImageId } : {}),

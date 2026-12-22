@@ -113,3 +113,16 @@
     }
   }
 }
+
+@media (max-width: 400px) {
+  .MobileHeader {
+    .Actions {
+      gap: 4px;
+    }
+
+    .SiteName .logo {
+      max-width: 28vw;
+      object-fit: contain;
+    }
+  }
+}

@@ -26,7 +26,9 @@
     "check-links:summary": "linkinator https://keepsimple.io --config linkinator.config.json",
     "render-links": "node .claude/keepsimple-qa/render-links-report.js",
     "prepare": "husky install",
-    "check:library": "node scripts/release/library-regressions.cjs && node scripts/release/library-batch-check.cjs",
+    "check:library": "node scripts/release/library-regressions.cjs && node scripts/release/library-batch-check.cjs && yarn -s check:site",
+    "check:site": "node scripts/release/site-regressions.cjs",
+    "check:edge": "node scripts/release/cloudflare-ranges-check.cjs",
     "check:library:seo": "node scripts/release/library-seo-check.cjs",
     "fonts:build": "node scripts/fonts/build-webfonts.cjs",
     "fonts:check": "node scripts/fonts/build-webfonts.cjs --check"

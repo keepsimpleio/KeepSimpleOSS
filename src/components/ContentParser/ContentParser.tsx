@@ -2,10 +2,23 @@ import unescape from 'lodash.unescape';
 import { FC, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
-import rehypeSanitize from 'rehype-sanitize';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkBreaks from 'remark-breaks';
 
 import useContentType from '@hooks/useContentType';
+
+// The default list has neither tag, so an article lost its underlines and its
+// folding sections. The file is appended to the CMS address, so it must be a
+// path on it.
+const CMS_PATH = /^\/(?![\/\\])/;
+const sanitizeSchema = {
+  ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), 'u', 'accordion'],
+  attributes: {
+    ...defaultSchema.attributes,
+    accordion: ['title', ['file', CMS_PATH], 'open'],
+  },
+};
 
 type ContentParserProps = {
   data: any;
@@ -32,7 +45,7 @@ const ContentParser: FC<ContentParserProps> = ({
         className={styles.content}
         components={componentList}
         remarkPlugins={[[remarkBreaks]]}
-        rehypePlugins={[rehypeRaw, rehypeSanitize]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema]]}
       >
         {modifiedData}
       </ReactMarkdown>

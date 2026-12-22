@@ -64,14 +64,6 @@ const MagicLinkConsumePage: FC = () => {
     });
 
     const run = async () => {
-      const hadSession =
-        session.status === 'authenticated' ||
-        (typeof window !== 'undefined' &&
-          !!localStorage.getItem('accessToken'));
-      if (hadSession) {
-        await tearDownExistingSession();
-      }
-
       const result = await consumeMagicLink(tokenStr);
 
       // strict mode is off in this project; narrow via `'code' in result`
@@ -94,6 +86,15 @@ const MagicLinkConsumePage: FC = () => {
         // a blank screen, and the CTA still routes the user back home.
         setState({ kind: 'invalidLink' });
         return;
+      }
+
+      // Only a link that worked replaces the account already signed in: a used
+      // or expired one must leave the visitor as they were.
+      const hadSession =
+        session.status === 'authenticated' ||
+        !!localStorage.getItem('accessToken');
+      if (hadSession) {
+        await tearDownExistingSession();
       }
 
       const data = result.data;

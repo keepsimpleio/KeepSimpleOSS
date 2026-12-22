@@ -37,6 +37,8 @@ const YourDiet: FC<YourDietProps> = ({
     return yearMany;
   };
 
+  if (!selectedDiet) return null;
+
   return (
     <section
       className={cn(styles.selectedDiet, {
@@ -47,7 +49,7 @@ const YourDiet: FC<YourDietProps> = ({
       data-active={isIconClicked}
       data-selected-id={id}
       style={{
-        backgroundImage: `url(${selectedDiet ? backgroundImageUrl : ''})`,
+        backgroundImage: `url(${backgroundImageUrl})`,
       }}
     >
       <Heading

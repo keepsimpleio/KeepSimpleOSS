@@ -3,9 +3,13 @@ export const contactUsRequest = async (feedback: string, email: string) => {
 
   const url = `${process.env.NEXT_PUBLIC_STRAPI}/api/feed-backs`;
 
-  return await fetch(url, {
+  const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
-  }).then(data => data.json());
+  });
+  if (!response.ok) {
+    throw new Error(`Feedback request failed with status ${response.status}.`);
+  }
+  return await response.json();
 };

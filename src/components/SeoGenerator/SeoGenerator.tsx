@@ -21,6 +21,12 @@ interface SeoGeneratorProps {
   createdDate?: string;
   isLongevityPage?: boolean;
   type?: string;
+  /**
+   * Keep this page out of search while it keeps every other tag it would
+   * normally carry. `forceNoIndex` below replaces the whole head with a
+   * robots line and a canonical; this one only decides the robots line.
+   */
+  noIndex?: boolean;
   forceNoIndex?: boolean;
   canonicalOverride?: string;
   preloadImages?: string[];
@@ -56,11 +62,13 @@ const SeoGenerator: FC<SeoGeneratorProps> = ({
   localizedSlug,
   isLongevityPage,
   type,
+  noIndex,
   forceNoIndex,
   canonicalOverride,
   preloadImages,
 }) => {
   const router = useRouter();
+  const isUserProfile = router.pathname.startsWith('/user/');
 
   if (forceNoIndex && canonicalOverride) {
     return (
@@ -114,7 +122,7 @@ const SeoGenerator: FC<SeoGeneratorProps> = ({
         <meta
           name="robots"
           content={
-            process.env.NEXT_PUBLIC_INDEXING === 'off'
+            isUserProfile || process.env.NEXT_PUBLIC_INDEXING === 'off'
               ? 'noindex, nofollow'
               : 'index, follow'
           }
@@ -209,7 +217,7 @@ const SeoGenerator: FC<SeoGeneratorProps> = ({
         ))}
         <meta httpEquiv="X-UA-Compatible" content="ie=edge" />
         <meta name="theme-color" content="#1e2023" />
-        {pathname.includes('/user') ? (
+        {noIndex || isUserProfile ? (
           <meta name="robots" content={'noindex, nofollow'} />
         ) : (
           <meta

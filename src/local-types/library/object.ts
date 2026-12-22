@@ -72,8 +72,15 @@ export interface ICreateObjectPayload extends IObjectScalarFields {
 }
 
 export type IUpdateObjectPayload = Partial<
-  Omit<ICreateObjectPayload, 'type' | 'coverImage'>
+  Omit<
+    ICreateObjectPayload,
+    'type' | 'coverImage' | 'author' | 'description' | 'publicationDate'
+  >
 > & {
+  // Null empties the field; leaving it out keeps what is stored.
+  author?: string | null;
+  description?: string | null;
+  publicationDate?: string | null;
   coverImage?: number | null;
 };
 

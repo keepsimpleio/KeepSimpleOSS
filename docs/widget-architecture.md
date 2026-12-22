@@ -55,7 +55,8 @@ A visitor types a question. Five layers stand between that and the answer.
 │        guessed, always derived from the URL).                       │
 │     b) Tags visitor intent — GLOBAL (wants a different section)     │
 │        or SPATIAL (about here). Pure keyword pass, no LLM call.     │
-│     c) Builds the candidate pool: evergreen surface cards           │
+│     c) Builds the candidate pool, concrete pages first (see "How     │
+│        cards are chosen"): evergreen surface cards           │
 │        (UX Core, UXCG, UXCP, UXCAT, AI Atlas, Longevity, Articles,  │
 │        Pyramids) + library hits from retrieval.                     │
 │     d) Asks the LLM to write the answer and pick 2–3 cards.         │
@@ -89,6 +90,18 @@ A visitor types a question. Five layers stand between that and the answer.
 ## Flow in one sentence
 
 The widget watches where the visitor is, sends their question with that context to the concierge, which retrieves what's relevant, asks the LLM to weave an answer and nominate cards, and streams it back — the widget then renders cards and lights up matching elements on the host page until the visitor interacts with them.
+
+## How cards are chosen
+
+1. **Page catalog** (`src/lib/widget/catalog.ts`): all biases, UXCG questions and articles in both languages, read from Strapi and kept for ten minutes.
+2. **Pages from the search text.** The search service cuts its citations by score, the text it returns is not cut. Each text chunk opens with its page heading, so the page is matched to the catalog and becomes a candidate even without a citation. The same bias indexed in three languages counts once.
+3. **Order of candidates:** topic cards (AI Atlas, UX Core API), scored citations, pages from the text in search order, section homes last.
+4. **Order of cards shown, three at most:** concrete pages the LLM picked, pages the answer names that the LLM did not pick, section homes. A section the visitor asked for by name keeps the place the LLM gave it.
+5. An empty pick from the LLM means no cards. Only a reply without the field falls back to the top of the candidate list.
+
+**AI Atlas** (`src/lib/widget/atlasKnowledge.ts`): map cards, Thesis and Ladder are read from the data the pages render, on Atlas pages and when the question mentions them. The search index holds the previous Atlas; its cards and links are dropped.
+
+**Verified facts** (`src/lib/widget/siteFacts.ts`): checked facts about the API, coding agents, the text dump, the source code and the UXCAT certificate. Keep it in step with the API page and the profile page.
 
 ## What's NOT in here
 
@@ -148,6 +161,7 @@ How it's wired:
 - **Visitor identity (`sid`)** — http-only `aux_sid` cookie minted on the visitor's first `/api/concierge` (or `/api/copilot/event`) call. Survives 30 days, scoped to the keepsimple host.
 - **Conversation thread (`threadId`)** — generated client-side, persisted in `localStorage` so it survives reloads. Rotated on every CLEAR so transcripts naturally split into per-conversation blocks under the same `sid`.
 - **Question + answer turns** — logged server-side from inside `/api/concierge` after the response is built. The fan-out is fire-and-forget; visitor never waits.
+- **panel_open, canned_answer**: the widget logs every open of the panel and every answer it gives without the server ("about us" replies and homepage starters), so the path from visit to open to question can be counted.
 - **CLEAR, card clicks, nav, page_view, dwell, outbound_click** — posted by the widget to `/api/copilot/event` (uses `sendBeacon` when available so events that precede a navigation still land). That endpoint forwards each event to the copilot-events `POST /track` ingest.
 - **Page-movement capture (page_view + dwell + outbound_click)** — the widget's nav `useEffect` fires `page_view` on every page entry, `dwell` on every page exit (in-app or unload) with elapsed ms-on-page, and `outbound_click` on any anchor whose href crosses origin. This is how we reconstruct visitor journeys ("where did they go after the UXCG case page?") without polling.
 - **Auth link** — on every Q&A turn and every widget event, the server checks for a NextAuth JWT via `getToken`. If a user is signed in and the session row isn't linked yet, it stamps `linkedUser` + `linkedAt` AND writes a `kind=auth` turn at that moment — so we see exactly when in the conversation the visitor signed up.

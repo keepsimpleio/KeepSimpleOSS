@@ -169,6 +169,7 @@ export async function askConcierge(
     citations?: Citation[];
     suggestions?: string[];
     mode?: string;
+    lang?: string;
   };
   if (wantStream && ct.includes('text/event-stream') && r.body) {
     const reader = r.body.getReader();
@@ -264,11 +265,15 @@ export async function askConcierge(
     buckets.set(slug, list);
   }
 
-  const hasCyrillic = (s: string): boolean => /[а-яА-ЯёЁ]/.test(s);
-  const titleLocaleMismatch = (title: string, l: 'en' | 'ru'): boolean => {
-    const cyr = hasCyrillic(title);
-    return l === 'en' ? cyr : !cyr;
-  };
+  /* The server answers in the language of the question, which can differ from
+     the page's, so cards are filtered by the language of the reply. */
+  const replyLang: 'en' | 'ru' =
+    data.lang === 'ru' || data.lang === 'en' ? data.lang : lang;
+
+  /* A Cyrillic title never belongs in an English reply. The reverse does not
+     hold: UX Core, UXCG and AI Atlas keep their Latin names in Russian. */
+  const titleLocaleMismatch = (title: string, l: 'en' | 'ru'): boolean =>
+    l === 'en' && /[а-яА-ЯёЁ]/.test(title);
 
   /* Locale filter applies to nominated cards too — server may surface
      RU citations into an EN thread (LightRAG returns mixed-locale hits
@@ -276,17 +281,17 @@ export async function askConcierge(
      the correct /ru-prefixed URL so they pass cleanly. */
   const citations: Citation[] = [];
   for (const pick of nominatedCards) {
-    if (matchesLocale(pick.url, lang) === 'other') continue;
-    if (titleLocaleMismatch(pick.title, lang)) continue;
+    if (matchesLocale(pick.url, replyLang) === 'other') continue;
+    if (titleLocaleMismatch(pick.title, replyLang)) continue;
     citations.push(pick);
   }
   for (const variants of buckets.values()) {
     const preferred = variants.find(
-      v => matchesLocale(v.url, lang) === 'preferred',
+      v => matchesLocale(v.url, replyLang) === 'preferred',
     );
     const pick = preferred ?? variants[0];
-    if (matchesLocale(pick.url, lang) === 'other') continue;
-    if (titleLocaleMismatch(pick.title, lang)) continue;
+    if (matchesLocale(pick.url, replyLang) === 'other') continue;
+    if (titleLocaleMismatch(pick.title, replyLang)) continue;
     citations.push(pick);
   }
   const suggestions = Array.isArray(data.suggestions)
@@ -328,7 +333,9 @@ export type CopilotEventKind =
   | 'page_view'
   | 'dwell'
   | 'tab_close'
-  | 'outbound_click';
+  | 'outbound_click'
+  | 'panel_open'
+  | 'canned_answer';
 
 export function postCopilotEvent(payload: {
   kind: CopilotEventKind;

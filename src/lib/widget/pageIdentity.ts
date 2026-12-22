@@ -16,11 +16,9 @@
    Locale prefixes (/ru, /hy) are stripped before matching, so the
    identity is independent of the visitor's UI language.
 
-   Page descriptions come from `public/keepsimple_/llms.txt` whenever
-   that file has an entry for the path — same source the site already
-   ships for AI crawlers and the same wording the team curates. The
-   hand-coded blurbs in this file are the fallback for paths the
-   llms.txt sample doesn't cover (most UX Core biases, UXCG cases). */
+   The pages listed below by hand keep the description written here. For
+   the rest it comes from `public/llms.txt`, the file the site ships for
+   AI crawlers, whenever that file describes the path. */
 
 import fs from 'fs';
 import path from 'path';
@@ -114,9 +112,35 @@ const EXACT_DEFS: Array<[string, ExactEntry]> = [
       project: 'keepsimple',
       kind: 'project-home',
       blurbEn:
-        'Orbital map of the AI products, agents, and sibling projects in the keepsimple ecosystem. Hash-routed sections (Environment, Security, etc.).',
+        'A map of how the founder, Wolf, runs a team of AI agents through his own Terminal: one task travels from his message to the result, and every tile is a feature along that path. Next to the map are two reading pages, the Thesis and the 16-level Ladder.',
       blurbRu:
-        'Орбитальная карта AI-продуктов, агентов и соседних проектов экосистемы keepsimple. Интерактивные разделы по якорю.',
+        'Карта того, как основатель, Вольф, работает с командой ИИ-агентов через собственный Терминал: одна задача проходит путь от его сообщения до результата, и каждая плитка это функция на этом пути. Рядом с картой две страницы для чтения: Тезис и Лестница из 16 уровней.',
+    },
+  ],
+  [
+    '/ai-atlas/ladder',
+    {
+      nameEn: 'AI Atlas: the Ladder',
+      nameRu: 'AI Atlas: Лестница',
+      project: 'keepsimple',
+      kind: 'project-sub',
+      blurbEn:
+        'The Ladder: 16 levels, numbered 0 to 15, from chatting with a model to running a system of agents. Each level names the wrong perspective, the right one, the skill and the tools.',
+      blurbRu:
+        'Лестница: 16 уровней с номерами от 0 до 15, от чата с моделью до системы агентов. На каждом уровне: как ты думал, как на самом деле, навык и инструменты.',
+    },
+  ],
+  [
+    '/ai-atlas/thesis',
+    {
+      nameEn: 'AI Atlas: the Thesis',
+      nameRu: 'AI Atlas: Тезис',
+      project: 'keepsimple',
+      kind: 'project-sub',
+      blurbEn:
+        'The Thesis: why the edge now belongs to people who solve the hardest problems solo with AI agents.',
+      blurbRu:
+        'Тезис: почему преимущество теперь у тех, кто в одиночку решает самые сложные задачи с ИИ-агентами.',
     },
   ],
   [
@@ -143,6 +167,19 @@ const EXACT_DEFS: Array<[string, ExactEntry]> = [
         'Pyramids — our modular management framework for remote-first software teams. Less Scrum theatre, more decisions and ownership.',
       blurbRu:
         'Pyramids — наш модульный фреймворк менеджмента для удалённых софтверных команд. Меньше скрам-театра, больше решений и владения.',
+    },
+  ],
+  [
+    '/library',
+    {
+      nameEn: 'KeepSimple Library',
+      nameRu: 'библиотека KeepSimple',
+      project: 'keepsimple',
+      kind: 'project-home',
+      blurbEn:
+        'The Library index: every public library on KeepSimple, each one a reader keeping books, videos and talks with their own notes. Anyone with an account can open one.',
+      blurbRu:
+        'Список всех публичных библиотек на KeepSimple. В каждой читатель хранит книги, видео и записи со своими заметками. Завести свою может любой, у кого есть аккаунт.',
     },
   ],
   [
@@ -320,7 +357,7 @@ const UXCAT_SUB_NAMES: Record<string, [string, string]> = {
 };
 
 /* Lazy-loaded URL → canonical description map sourced from
-   `public/keepsimple_/llms.txt`. Read once at first access, then
+   `public/llms.txt`. Read once at first access, then
    served from memory. File missing or unreadable → empty map (hand-
    coded blurbs below stay as the fallback). */
 let llmsDescriptions: Map<string, string> | null = null;
@@ -329,12 +366,7 @@ function loadLlmsDescriptions(): Map<string, string> {
   if (llmsDescriptions) return llmsDescriptions;
   const map = new Map<string, string>();
   try {
-    const filePath = path.join(
-      process.cwd(),
-      'public',
-      'keepsimple_',
-      'llms.txt',
-    );
+    const filePath = path.join(process.cwd(), 'public', 'llms.txt');
     const raw = fs.readFileSync(filePath, 'utf-8');
     /* Each entry looks like:
          - [Title](https://keepsimple.io/path/here): one-line description
@@ -347,7 +379,7 @@ function loadLlmsDescriptions(): Map<string, string> {
       if (!m) continue;
       const url = m[1];
       const desc = (m[2] ?? '').trim();
-      if (!desc) continue;
+      if (!desc || desc === 'No description available.') continue;
       if (url.includes('[')) continue;
       let pathname: string;
       try {
@@ -395,7 +427,6 @@ export function resolvePageIdentity(input?: string | null): PageIdentity {
   if (exact) {
     return {
       ...exact,
-      blurbEn: llmsDesc ?? exact.blurbEn,
       canonicalPath,
       locale,
       known: true,
@@ -529,6 +560,47 @@ export function resolvePageIdentity(input?: string | null): PageIdentity {
         "A long-form keepsimple article on cognitive science, product, or project management. You do NOT know which article; refer to it as 'this article'.",
       blurbRu:
         "Длинный текст keepsimple про когнитивную науку, продукт или менеджмент. Какая именно статья — НЕИЗВЕСТНО; называйте 'эта статья'.",
+      known: true,
+    };
+  }
+
+  /* A reader's library: /library/<username>, one entry inside it at
+     /library/<username>/<slug>, a shared selection at
+     /library/<username>/share/<token>. The entry itself is not named: its
+     title is not known here. */
+  if (/^\/library\/[^/]+/.test(canonicalPath)) {
+    const [, , username, second] = canonicalPath.split('/');
+    let owner = username;
+    try {
+      owner = decodeURIComponent(username);
+    } catch {
+      /* a broken escape stays as typed */
+    }
+    /* The name is text from the address bar and lands in the prompt, so only
+       the shape of a username passes. */
+    const isName = /^[\p{L}\p{N}._-]{1,30}$/u.test(owner);
+    const ownerRu =
+      owner === 'wolf' ? 'Wolf Alexanyan' : isName ? owner : 'читателя';
+    owner = owner === 'wolf' ? 'Wolf Alexanyan' : isName ? owner : 'a reader';
+    const isShared = second === 'share';
+    const isEntry = !!second && !isShared;
+    return {
+      canonicalPath,
+      locale,
+      nameEn: `${owner}'s Library`,
+      nameRu: `библиотека ${ownerRu}`,
+      project: 'keepsimple',
+      kind: 'project-sub',
+      blurbEn: isEntry
+        ? `One book, video or talk inside ${owner}'s Library, with the owner's note and rating. You do NOT know which one; refer to it as "this entry".`
+        : isShared
+          ? `A selection ${owner} shared from their Library on KeepSimple.`
+          : `${owner}'s library on KeepSimple: what they read, watched and listened to, with their own notes.`,
+      blurbRu: isEntry
+        ? `Одна книга, видео или запись в библиотеке ${ownerRu}, с личной заметкой и оценкой. Какая именно, НЕИЗВЕСТНО; называйте «эта запись».`
+        : isShared
+          ? `Подборка из библиотеки ${ownerRu} на KeepSimple.`
+          : `Библиотека ${ownerRu} на KeepSimple: книги, видео и записи с личными заметками.`,
       known: true,
     };
   }

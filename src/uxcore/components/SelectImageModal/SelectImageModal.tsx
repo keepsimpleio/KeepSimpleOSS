@@ -1,14 +1,11 @@
+import Button from '@uxcore/components/Button';
+import Modal from '@uxcore/components/Modal';
+import modalData from '@uxcore/data/uxcat/imageSelectModal';
+import type { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
 import { FC, useState } from 'react';
-
-import type { TRouter } from '@uxcore/local-types/global';
-
-import modalData from '@uxcore/data/uxcat/imageSelectModal';
-
-import Button from '@uxcore/components/Button';
-import Modal from '@uxcore/components/Modal';
 
 import styles from './SelectImageModal.module.scss';
 
@@ -37,7 +34,7 @@ const SelectImageModal: FC<SelectImageModalProps> = ({
   const router = useRouter();
   const { locale } = router as TRouter;
   const [selectedImage, setSelectedImage] = useState(defaultImage);
-  const { saveBtn, cancelBtn } = modalData[locale];
+  const { saveBtn, cancelBtn } = modalData[locale === 'ru' ? 'ru' : 'en'];
   const baseURL = process.env.NEXT_PUBLIC_STRAPI;
   const imageList = images.data;
   const handleClose = () => {

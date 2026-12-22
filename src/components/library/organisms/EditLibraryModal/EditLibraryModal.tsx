@@ -10,14 +10,14 @@ import {
 } from '@utils/library/schema/editLibrarySchema';
 import axios from 'axios';
 import classNames from 'classnames';
-import { useRouter } from 'next/router';
+import Router, { useRouter } from 'next/router';
 import React, { JSX, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import type { IUpdateLibraryPayload } from '@local-types/library/library';
 import type { IUpdateMeErrorBody } from '@local-types/library/user';
 
-import { libraryPath } from '@lib/library/libraryPath';
+import { isOnLibraryAddress, libraryPath } from '@lib/library/libraryPath';
 import { richTextLength, toEditorHtml } from '@lib/library/richText';
 
 import { createLibrary } from '@api/library/createLibrary';
@@ -193,7 +193,7 @@ export function EditLibraryModal(props: EditLibraryModalProps): JSX.Element {
   };
 
   // The library's address is the owner's username. After a rename the page
-  // moves to the new address, and the account takes the new name in the same
+  // moves to the new address in place (shallow, nothing reloads), and the account takes the new name in the same
   // beat the page takes it: an empty library has no row yet, so the address
   // is the only thing proving it is mine, and a render where the name and the
   // address disagree read as "No such library".
@@ -206,18 +206,37 @@ export function EditLibraryModal(props: EditLibraryModalProps): JSX.Element {
       swapped = true;
       setAccountData(freshUser);
     };
-    const onLibraryPage = router.pathname.startsWith('/library/[username]');
-    if (onLibraryPage && freshUser.username) {
-      router.events.on('beforeHistoryChange', swap);
-      try {
-        await router.replace(libraryPath(freshUser.username), undefined, {
-          scroll: false,
-        });
-      } catch (error) {
-        console.error('EditLibraryModal could not follow the rename:', error);
-      } finally {
-        router.events.off('beforeHistoryChange', swap);
-      }
+    const target = freshUser.username ? libraryPath(freshUser.username) : null;
+    const onLibraryPage = () =>
+      Router.pathname.startsWith('/library/[username]');
+    if (!target || !onLibraryPage()) {
+      swap();
+      return;
+    }
+    router.events.on('beforeHistoryChange', swap);
+    try {
+      // Shallow: same library, new name. The books, the scroll and the search
+      // stay on screen; the page reads the name off the address.
+      await router.replace(target, undefined, { scroll: false, shallow: true });
+    } catch (error) {
+      console.error('EditLibraryModal could not follow the rename:', error);
+    } finally {
+      router.events.off('beforeHistoryChange', swap);
+    }
+    if (swapped) return;
+    // The move failed or was cancelled (a cancelled route resolves false
+    // rather than throwing). The rename is already saved, so if the page still
+    // stands on the old address a full load of the new one brings the name
+    // and the address back together; anywhere else the name can simply change.
+    // The address bar is the truth here: router state may already have moved
+    // on before the navigation failed.
+    if (isOnLibraryAddress(window.location.pathname, currentUsername)) {
+      const localePrefix =
+        router.locale && router.locale !== router.defaultLocale
+          ? `/${router.locale}`
+          : '';
+      window.location.assign(`${localePrefix}${target}`);
+      return;
     }
     swap();
   };

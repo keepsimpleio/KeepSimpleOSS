@@ -106,16 +106,28 @@ const migrate = (library: StoredLibrary): StoredLibrary => ({
   preference: isPreference(library.preference) ? library.preference : 'any',
 });
 
+/** Only a file that does not exist yet reads as empty. Any other failure
+ * throws: every write puts the whole store back, so a bad read taken for an
+ * empty store would erase every library's picks. */
 async function readStore(): Promise<Store> {
+  let raw: string;
   try {
-    const raw = await fs.readFile(STORE, 'utf8');
-    const parsed = JSON.parse(raw) as Store;
-    return parsed && typeof parsed === 'object' && parsed.libraries
-      ? parsed
-      : { libraries: {} };
-  } catch {
-    return { libraries: {} };
+    raw = await fs.readFile(STORE, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { libraries: {} };
+    }
+    throw error;
   }
+  const parsed = JSON.parse(raw) as Store;
+  if (
+    !parsed?.libraries ||
+    typeof parsed.libraries !== 'object' ||
+    Array.isArray(parsed.libraries)
+  ) {
+    throw new Error('The picks store is not readable.');
+  }
+  return parsed;
 }
 
 async function writeStore(store: Store): Promise<void> {

@@ -1,7 +1,7 @@
 import DOMPurify from 'isomorphic-dompurify';
 
+import { descriptionLinkHref } from '@lib/library/bareLinks';
 import { descriptionToHtml } from '@lib/library/descriptionHtml';
-import { descriptionLinkHref } from '@lib/library/descriptionLinks';
 import { htmlToPlainText } from '@lib/library/objectMeta';
 
 // The notes field holds a small dialect of HTML: paragraph breaks and three
@@ -68,7 +68,12 @@ const BLOCK_TAGS = new Set([
 function serializeChildren(node: Node): string {
   let out = '';
   node.childNodes.forEach(child => {
-    out += serializeNode(child);
+    const part = serializeNode(child);
+    // Chrome leaves the first line bare and wraps only the next ones, so a
+    // block that follows text starts a line of its own.
+    const isBlock = BLOCK_TAGS.has((child as HTMLElement).tagName);
+    if (isBlock && out && !out.endsWith('<br />')) out += '<br />';
+    out += part;
   });
   return out;
 }

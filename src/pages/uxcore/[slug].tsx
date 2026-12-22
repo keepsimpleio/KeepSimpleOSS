@@ -135,8 +135,10 @@ const UXCoreIds: FC<UXCoreProps> = ({
     const newUrl = `${currentPath}${newHash ? '#' + newHash : ''}`;
     if (router.asPath !== newUrl) {
       // Hash-only change: shallow, no scroll — switching the use case inside
-      // the modal must not refetch the page or jump to the top.
-      router.push(newUrl, undefined, { shallow: true, scroll: false });
+      // the modal must not refetch the page or jump to the top. Replaced, not
+      // pushed: Back would land on the address without the hash, and this
+      // effect would send the visitor forward again.
+      router.replace(newUrl, undefined, { shallow: true, scroll: false });
     }
   }, [isProductView, isOffsecView, router.asPath]);
 
@@ -260,8 +262,12 @@ export const getStaticProps: GetStaticProps = async ({ params, locale }) => {
       currentModalData: currentActiveBias,
       languageSwitchSlugs,
       currentActiveBias: currentActiveBiasWithLocale.attributes,
-      biases: strapiBiases,
-      uxcgLocalizedData: strapiQuestions,
+      // The page reads only the current locale; shipping all three tripled
+      // the page data.
+      biases: { [locale]: strapiBiases[locale as 'en' | 'ru' | 'hy'] ?? [] },
+      uxcgLocalizedData: {
+        [locale]: strapiQuestions[locale as 'en' | 'ru' | 'hy'] ?? [],
+      },
     },
     revalidate: 5,
   };

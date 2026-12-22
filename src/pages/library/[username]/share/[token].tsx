@@ -10,6 +10,7 @@ import type {
   ShareLinkStatus,
 } from '@local-types/library/shareLink';
 
+import { isSearchableLibrary } from '@lib/library/credit';
 import { readSidebarCollapsedForRequest } from '@lib/library/sidebarPanel';
 
 import { getShareLink } from '@api/library/getShareLink';
@@ -266,6 +267,7 @@ const SharePage: NextPage<SharePageProps> = ({
         <DashboardProvider>
           <ShareSelectionProvider>
             <SeoGenerator
+              noIndex={!isSearchableLibrary(username)}
               strapiSEO={{
                 title: pageTitle,
                 description: DEFAULT_SEO.description,

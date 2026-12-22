@@ -14,19 +14,21 @@ import { resolvePageIdentity } from '@lib/widget/pageIdentity';
    as a hard gate: when this fires, displayCitations is forced empty
    regardless of what the LLM nominated. Patterns are deliberately
    conservative — broader interpretation (e.g. "how does the test
-   work" on /uxcat) is left to the LLM-side ZERO-CARDS rule. */
+   work" on /uxcat) is left to the LLM-side ZERO-CARDS rule.
+   \b does not exist next to a Cyrillic letter, so the Russian patterns
+   mark word edges with lookarounds. */
 const META_PATTERNS: RegExp[] = [
   /\b(just|simply)\s+(type|ask|write|enter|input)\b/i,
   /\bi\s+(just\s+)?(type|ask|write|enter|input)\s+(my|the|here|it)\b/i,
   /\b(so|then)\s+i\s+(just|should|need|have\s+to)\s+(type|ask|write|enter|input)\b/i,
-  /\bhow\s+do\s+i\s+use\s+(this|you|it|the\s+chat|copilot)\b/i,
-  /\bwhat\s+(can|do)\s+you\s+(do|help\s+with)\b/i,
+  /\bhow\s+do\s+i\s+use\s+(this|you|it|(this\s+|the\s+)?(chat|copilot))[\s.!?]*$/i,
+  /\bwhat\s+(can|do)\s+you\s+(do|help(\s+me)?\s+with)[\s.!?]*$/i,
   /^\s*(ok(ay)?|k|got\s+it|gotcha|i\s+see|cool|thanks?|thank\s+you|alright|right|sure|nice|good|fine|fair)[\s.!?]*$/i,
-  /\b(просто|только)\s+(написать|спросить|задать|ввести|напечатать|вписать)\b/i,
-  /\b(так|тогда)\s+(я|мне)\s+(просто|должн|надо|нужно)\s*(написать|спросить|задать|ввести|напечатать)/i,
-  /\bчто\s+(ты|вы)\s+(умеешь|умеете|можешь|можете|делаешь|делаете)\b/i,
-  /\bкак\s+(этим|тобой|вами|чатом)\s+пользоваться\b/i,
-  /\bпрямо\s+(тут|здесь|сюда)\s+(писать|спрашивать|задавать)/i,
+  /(?<![а-яё])(просто|только)\s+(написать|спросить|задать|ввести|напечатать|вписать)(?![а-яё])/i,
+  /(?<![а-яё])(так|тогда)\s+(я|мне)\s+(просто|должн|надо|нужно)\s*(написать|спросить|задать|ввести|напечатать)/i,
+  /(?<![а-яё])что\s+(ты|вы)\s+(умеешь|умеете|можешь|можете|делаешь|делаете)(\s+делать)?[\s.!?]*$/i,
+  /(?<![а-яё])как\s+(этим|тобой|вами|чатом)\s+пользоваться[\s.!?]*$/i,
+  /(?<![а-яё])прямо\s+(тут|здесь|сюда)\s+(писать|спрашивать|задавать)/i,
   /^\s*(ок|окей|ясно|понял|поняла|спасибо|спс|круто|ага|угу|ладно|хорошо|норм|ок\.?)[\s.!?]*$/i,
 ];
 

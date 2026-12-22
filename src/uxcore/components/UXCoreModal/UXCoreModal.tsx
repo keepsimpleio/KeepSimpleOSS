@@ -12,6 +12,7 @@ import { getOffsecBiasContent } from '@uxcore/data/biasOffsec';
 import modalIntl from '@uxcore/data/modal';
 import useUXCoreGlobals from '@uxcore/hooks/useUXCoreGlobals';
 import { copyToClipboard, generateSocialLinks } from '@uxcore/lib/helpers';
+import { isKeyForAnotherControl } from '@uxcore/lib/keyTarget';
 import { isOffsecEnabled } from '@uxcore/lib/offsec';
 import type { QuestionType, TagType } from '@uxcore/local-types/data';
 import type { TRouter } from '@uxcore/local-types/global';
@@ -161,7 +162,7 @@ const UXCoreModal: FC<UXCoreModalProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
+      if (!isOpen || isKeyForAnotherControl(e)) return;
       const arrowClickData: any = {};
 
       if (e.key === 'Escape') handleClose();

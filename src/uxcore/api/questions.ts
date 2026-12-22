@@ -131,32 +131,41 @@ export const downloadLinksRu = [
 ];
 
 let cachedQuestions: any = null;
+let cachedQuestionsAt = 0;
 const LOCALES = ['en', 'ru', 'hy'];
+// Same rule as getStrapiBiases: a complete result is reused for the TTL and
+// then refetched, so CMS edits show without a restart. A failed or empty
+// answer is never kept; the previous complete result serves instead.
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+const fetchQuestions = async (locale: string) => {
+  const response = await fetch(
+    `${process.env.NEXT_PUBLIC_STRAPI}/api/questions?locale=${locale}&sort=number&pagination[pageSize]=100&pagination[page]=1&populate[OGTags][populate]=ogImage`,
+  );
+  if (!response.ok) {
+    throw new Error(`Questions request failed with status ${response.status}.`);
+  }
+  return (await response.json())?.data || [];
+};
 
 export const getStrapiQuestions = async () => {
-  if (cachedQuestions) return cachedQuestions;
+  if (cachedQuestions && Date.now() - cachedQuestionsAt < CACHE_TTL_MS) {
+    return cachedQuestions;
+  }
 
-  const urls = LOCALES.map(
-    locale =>
-      `${process.env.NEXT_PUBLIC_STRAPI}/api/questions?locale=${locale}&sort=number&pagination[pageSize]=100&pagination[page]=1&populate[OGTags][populate]=ogImage`,
-  );
+  let result: any;
+  try {
+    const [en, ru, hy] = await Promise.all(LOCALES.map(fetchQuestions));
+    result = { en, ru, hy };
+  } catch (err) {
+    if (cachedQuestions) return cachedQuestions;
+    throw err;
+  }
 
-  const responses = await Promise.all(
-    urls.map(url => fetch(url).then(res => res.json())),
-  );
-
-  const data = responses.map(res => res.data);
-
-  const result = {
-    en: [],
-    ru: [],
-    hy: [],
-  };
-
-  LOCALES.forEach((locale, index) => {
-    result[locale] = data[index];
-  });
+  const isComplete = LOCALES.every(locale => result[locale].length > 0);
+  if (!isComplete) return cachedQuestions ?? result;
 
   cachedQuestions = result;
+  cachedQuestionsAt = Date.now();
   return result;
 };

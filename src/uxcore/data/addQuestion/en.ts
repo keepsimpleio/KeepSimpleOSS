@@ -14,6 +14,7 @@ const en = {
   emailError: `invalid email`,
   cancelButtonLabel: `Cancel`,
   submitButtonLabel: `Submit`,
+  submitError: 'Something went wrong. Please try again.',
 };
 
 export default en;

@@ -121,12 +121,13 @@ const WhatToEatOrAvoid: FC<WhatToEatOrAvoidProps> = ({
             )}
             <div
               role="checkbox"
-              aria-checked={selectedHealthyOptionId === Number(1)}
+              aria-checked={selectedHealthyOptionId === Number(id)}
               tabIndex={0}
-              onKeyDown={e =>
-                e.key === 'Enter' &&
-                setSelectedHealthyOptionId(prev => (prev === 3 ? null : 3))
-              }
+              onKeyDown={e => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                setSelectedHealthyOptionId(Number(id));
+              }}
               className={styles.checkbox}
               data-cy="diet-checkbox"
             >

@@ -596,3 +596,13 @@ $error-red: #fb1717;
     }
   }
 }
+
+// Every fade ends where it would have ended, at once. The stars stay hidden.
+@media (prefers-reduced-motion: reduce) {
+  .ongoing,
+  .ongoing * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

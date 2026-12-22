@@ -6,8 +6,6 @@
    (no OpenAI key → moderation skipped; budget disabled → no cap).
 */
 
-import type { NextApiRequest } from 'next';
-
 /* ---------- Daily budget cap ----------------------------------- */
 
 const DAILY_BUDGET_USD = Number(process.env.COPILOT_DAILY_BUDGET_USD || '5');
@@ -24,20 +22,34 @@ const AVG_CALL_USD = Number(process.env.COPILOT_AVG_CALL_USD || '0.04');
    single day ever risks crossing the budget multiple times over. */
 const dailyCalls: Map<string, number> = new Map();
 
+/* One address may spend a quarter of the day, never the whole of it. */
+const IP_DAILY_CALLS = Math.max(
+  1,
+  Math.floor(DAILY_BUDGET_USD / AVG_CALL_USD / 4),
+);
+const ipCallsToday: Map<string, number> = new Map();
+let ipCallsDay = '';
+
 function todayKey(): string {
   const d = new Date();
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-export function budgetExhausted(): boolean {
+export function budgetExhausted(ip: string): boolean {
   if (!isFinite(DAILY_BUDGET_USD) || DAILY_BUDGET_USD <= 0) return false;
   const k = todayKey();
   const n = dailyCalls.get(k) ?? 0;
-  return n * AVG_CALL_USD >= DAILY_BUDGET_USD;
+  if (n * AVG_CALL_USD >= DAILY_BUDGET_USD) return true;
+  return ipCallsDay === k && (ipCallsToday.get(ip) ?? 0) >= IP_DAILY_CALLS;
 }
 
-export function recordCall(): void {
+export function recordCall(ip: string): string {
   const k = todayKey();
+  if (ipCallsDay !== k) {
+    ipCallsToday.clear();
+    ipCallsDay = k;
+  }
+  ipCallsToday.set(ip, (ipCallsToday.get(ip) ?? 0) + 1);
   dailyCalls.set(k, (dailyCalls.get(k) ?? 0) + 1);
   /* Trim old days so the map doesn't grow forever on a long-lived
      container. Keep yesterday in case we want to peek at it. */
@@ -47,6 +59,36 @@ export function recordCall(): void {
   for (const key of keys) {
     if (key < k && key !== yesterday) dailyCalls.delete(key);
   }
+  return k;
+}
+
+/* Gives back a call that was counted and then never made. Takes the day
+   recordCall returned, since midnight may pass in between. */
+export function refundCall(ip: string, k: string): void {
+  const n = dailyCalls.get(k) ?? 0;
+  if (n > 0) dailyCalls.set(k, n - 1);
+  const mine = ipCallsToday.get(ip) ?? 0;
+  if (ipCallsDay === k && mine > 0) ipCallsToday.set(ip, mine - 1);
+}
+
+/* ---------- Daily greeting cap --------------------------------- */
+
+/* Greetings have their own tally, so page visits never eat into the calls
+   kept for answers. Same in-process counter, same UTC day. */
+const GREETINGS_PER_DAY = 300;
+let greetingsDay = '';
+let greetingsToday = 0;
+
+/* Takes one greeting from today's allowance; false when none are left. */
+export function takeGreeting(): boolean {
+  const k = todayKey();
+  if (greetingsDay !== k) {
+    greetingsDay = k;
+    greetingsToday = 0;
+  }
+  if (greetingsToday >= GREETINGS_PER_DAY) return false;
+  greetingsToday += 1;
+  return true;
 }
 
 function prevDayKey(today: string): string {
@@ -191,13 +233,4 @@ export function scrubAny<T>(value: T): T {
     return out as T;
   }
   return value;
-}
-
-/* ---------- Client IP helper for log dedup -------------------- */
-
-export function clientIp(req: NextApiRequest): string | undefined {
-  const xf = req.headers['x-forwarded-for'];
-  if (typeof xf === 'string') return xf.split(',')[0]!.trim();
-  if (Array.isArray(xf)) return xf[0];
-  return req.socket?.remoteAddress;
 }

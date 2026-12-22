@@ -3,6 +3,13 @@ import type { StrapiLibraryEntry } from '@local-types/library/library';
 export interface LibraryTemplateProps {
   libraryId: string;
   /**
+   * The library the page was loaded for. It differs from `libraryId` only
+   * after the owner renamed in place: the address took the new name without
+   * a navigation, so the same library stays on screen and nothing resets.
+   * Defaults to `libraryId`.
+   */
+  pageLibraryId?: string;
+  /**
    * Leave the owner's share-selection bar out. The share-link recipient page
    * renders its own read-only bar in the same fixed slot, and an owner opening
    * their own link would otherwise get one buried under the other.

@@ -19,8 +19,7 @@ type TPageSwitcher = {
 const PageSwitcher: FC<TPageSwitcher> = ({ page }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
-  const bobUrl =
-    'https://chatgpt.com/g/g-BtuSiGF18-bob-bias-trickery-and-deception-by-uxcore-io/';
+  const bobUrl = 'https://windrunner.si/bob';
   const arcUrl = 'https://arc-of-self.com/?uxcore';
 
   const handleKeyPress = useCallback(
