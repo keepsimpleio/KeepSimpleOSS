@@ -1,7 +1,7 @@
 export const DEFAULT_SEO = {
   title: 'KeepSimple Library',
   description:
-    'This is where KeepSimple team members and friends share what they’ve read and watched - books, videos, and ideas worth spreading.',
+    'Libraries built by readers: books, videos and talks, each with the note that explains why it mattered. Open your own and give it a public address.',
   siteName: 'KeepSimple Library',
   url: 'https://keepsimple.io/library',
   image: 'https://keepsimple.io/keepsimple_/assets/library/library.png',
