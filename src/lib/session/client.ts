@@ -18,6 +18,13 @@ export const accountUrl = (url: string): string => {
   return url;
 };
 
+/** One change of session at a time across the tabs of a browser, so a slow
+ * answer to an earlier one cannot land on top of a later one. */
+export const changeSession = <T>(change: () => Promise<T>): Promise<T> =>
+  navigator.locks
+    ? (navigator.locks.request('ks-session', change) as Promise<T>)
+    : change();
+
 /** Keep this the only writer: every way of signing in ends here. */
 export const storeSession = (handle: string): void => {
   localStorage.setItem(KEY, handle);
@@ -34,9 +41,9 @@ export const forgetSession = (): void => {
 /** Signs out: the page's handle and the cookie behind it. */
 export const endSession = async (): Promise<void> => {
   forgetSession();
-  await fetch('/api/session', { method: 'DELETE', keepalive: true }).catch(
-    () => undefined,
-  );
+  await changeSession(() =>
+    fetch('/api/session', { method: 'DELETE', keepalive: true }),
+  ).catch(() => undefined);
 };
 
 /** Moves a token kept from before this change into the cookie. Until that
@@ -46,6 +53,13 @@ export const adoptSession = async (): Promise<void> => {
   removeCookie(KEY);
   const held = localStorage.getItem(KEY);
   if (!held || isHandle(held)) return;
+  await changeSession(moveIntoCookie);
+};
+
+const moveIntoCookie = async (): Promise<void> => {
+  // Another tab may have moved it, or signed in or out, by now.
+  const held = localStorage.getItem(KEY);
+  if (!held || isHandle(held)) return;
   try {
     const response = await fetch('/api/session', {
       method: 'POST',
@@ -53,7 +67,6 @@ export const adoptSession = async (): Promise<void> => {
     });
     if (!response.ok) return;
     const { session } = await response.json();
-    // Another tab may have signed in or out while this one waited.
     if (session && localStorage.getItem(KEY) === held) storeSession(session);
   } catch {
     /* the next page load tries again */

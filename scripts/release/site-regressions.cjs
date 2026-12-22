@@ -597,6 +597,7 @@ async function checkCopilotEvents() {
     'src/lib/copilotSession.ts',
     {
       crypto: require('node:crypto'),
+      '@lib/session/cookieName': { COPILOT_COOKIE: 'aux_sid' },
       '@lib/session/server': {
         cookieJwt: req => req.cookies.ks_session ?? null,
         handleOf: jwt => jwt,

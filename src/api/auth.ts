@@ -1,6 +1,11 @@
 import { signOut } from 'next-auth/react';
 
-import { accountUrl, endSession, storeSession } from '@lib/session/client';
+import {
+  accountUrl,
+  changeSession,
+  endSession,
+  storeSession,
+} from '@lib/session/client';
 
 type MagicLinkLocale = 'en' | 'ru' | 'hy';
 
@@ -52,7 +57,9 @@ export const authenticate = async (
   setToken: (value: any) => void,
 ): Promise<AuthenticateResult> => {
   try {
-    const response = await fetch('/api/session/provider', { method: 'POST' });
+    const response = await changeSession(() =>
+      fetch('/api/session/provider', { method: 'POST' }),
+    );
     const body = await response.json().catch(() => null);
     if (response.ok && body?.session && body?.user) {
       enterAccount(body.session, body.user, setAccountData, setToken);
@@ -114,11 +121,13 @@ export const consumeMagicLink = async (
   token: string,
 ): Promise<MagicLinkResult<MagicLinkConsumeData>> => {
   try {
-    const response = await fetch('/api/session/magic-link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ step: 'consume', token }),
-    });
+    const response = await changeSession(() =>
+      fetch('/api/session/magic-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ step: 'consume', token }),
+      }),
+    );
     if (!response.ok) {
       return { ok: false, ...(await parseError(response)) };
     }
@@ -139,16 +148,18 @@ export const completeMagicLinkRegistration = async ({
   surname: string;
 }): Promise<MagicLinkResult<{ session: string; user: any }>> => {
   try {
-    const response = await fetch('/api/session/magic-link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        step: 'complete-registration',
-        registrationToken,
-        name,
-        surname,
+    const response = await changeSession(() =>
+      fetch('/api/session/magic-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          step: 'complete-registration',
+          registrationToken,
+          name,
+          surname,
+        }),
       }),
-    });
+    );
     if (!response.ok) {
       return { ok: false, ...(await parseError(response)) };
     }

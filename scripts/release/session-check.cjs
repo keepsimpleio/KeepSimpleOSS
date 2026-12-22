@@ -42,8 +42,9 @@ function load(file) {
 
 const base64 = value =>
   Buffer.from(JSON.stringify(value)).toString('base64url');
-const jwtFor = (id, exp = Math.floor(Date.now() / 1000) + 3600) => {
-  const body = `${base64({ alg: 'HS256' })}.${base64({ id, exp })}`;
+const NOW = Math.floor(Date.now() / 1000);
+const jwtFor = (id, exp = NOW + 3600, iat = NOW - 100) => {
+  const body = `${base64({ alg: 'HS256' })}.${base64({ id, iat, exp })}`;
   const seal = createHmac('sha256', 'probe').update(body).digest('base64url');
   return `${body}.${seal}`;
 };
@@ -64,7 +65,7 @@ const read = async req => {
 async function main() {
   const asked = [];
   const alice = jwtFor(1);
-  const bob = jwtFor(2);
+  const bob = jwtFor(2, NOW + 3600, NOW - 50);
   const service = name => async (req, res) => {
     const body = await read(req);
     asked.push({
@@ -151,11 +152,12 @@ async function main() {
         ...options.headers,
       },
     });
-    const set = response.headers.get('set-cookie');
-    if (set) {
-      assert.match(set, /; HttpOnly; Secure; SameSite=Lax$/);
-      jar = /Max-Age=0;/.test(set) ? '' : set.split(';')[0];
-    }
+    const set = response.headers.getSetCookie();
+    for (const line of set)
+      assert.match(line, /; HttpOnly; Secure; SameSite=Lax$/);
+    const own = set.find(line => line.startsWith('ks_session='));
+    if (own) jar = /Max-Age=0;/.test(own) ? '' : own.split(';')[0];
+    const isNewVisitor = set.some(line => /^aux_sid=;.*Max-Age=0;/.test(line));
     const text = await response.text();
     for (const jwt of [alice, bob]) {
       assert.ok(!text.includes(jwt), `${at} gave the page the token`);
@@ -166,7 +168,12 @@ async function main() {
     } catch {
       /* not JSON */
     }
-    return { status: response.status, body, headers: response.headers };
+    return {
+      status: response.status,
+      body,
+      headers: response.headers,
+      isNewVisitor,
+    };
   };
   const as = session => ({ Authorization: `Bearer ${session}` });
   const post = (value, headers = {}) => ({
@@ -266,6 +273,15 @@ async function main() {
   assert.equal(jar, kept);
   const second = await link('good');
   assert.equal(second.body.user.id, 2);
+  // The Copilot files the second account's questions apart from the first's.
+  assert.equal(first.isNewVisitor, false);
+  assert.equal(second.isNewVisitor, true);
+  // A tab that slept through this cannot bring the first account back.
+  const late = await ask('/api/session', {
+    method: 'POST',
+    headers: as(alice),
+  });
+  assert.equal(late.status, 409);
   // A tab still on the first account is refused, not served as the second.
   await refused('/api/account/cms/users/me', own, 401);
   await refused('/api/account/cms/users/me', as(second.body.session), 200);
@@ -286,7 +302,10 @@ async function main() {
   });
   assert.equal(old.status, 401);
 
-  await ask('/api/session', { method: 'DELETE' });
+  assert.equal(
+    (await ask('/api/session', { method: 'DELETE' })).isNewVisitor,
+    true,
+  );
   assert.equal(jar, '');
   await refused('/api/account/cms/users/me', own, 401);
 

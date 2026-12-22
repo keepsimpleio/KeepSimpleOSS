@@ -40,7 +40,7 @@ export default async function handler(
     return res.status(502).json({ code: 'NETWORK_ERROR' });
   }
 
-  const session = body?.user ? openSession(res, body.jwt) : null;
+  const session = body?.user ? openSession(req, res, body.jwt) : null;
   if (session) return res.status(200).json({ session, user: body.user });
 
   // Strapi refuses the callback when the email already belongs to another

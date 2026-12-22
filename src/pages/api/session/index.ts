@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 
 import {
   closeSession,
+  hasNewerSession,
   isSameOrigin,
   openSession,
   sessionJwt,
@@ -25,7 +26,12 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
     return res.status(405).json({ code: 'METHOD' });
   }
 
-  const session = openSession(res, sessionJwt(req));
+  const jwt = sessionJwt(req);
+  // A tab that slept through a sign-in must not bring the old account back.
+  if (jwt && hasNewerSession(req, jwt)) {
+    return res.status(409).json({ code: 'NEWER_SESSION' });
+  }
+  const session = openSession(req, res, jwt);
   if (!session) return res.status(401).json({ code: 'NO_SESSION' });
   return res.status(200).json({ session });
 }

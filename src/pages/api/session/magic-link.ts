@@ -61,7 +61,7 @@ export default async function handler(
   const { jwt, ...rest } = body;
   if (!jwt) return res.status(status).json(rest);
 
-  const session = openSession(res, jwt);
+  const session = openSession(req, res, jwt);
   if (!session) return res.status(502).json({ code: 'NO_SESSION' });
   return res.status(200).json({ ...rest, session });
 }

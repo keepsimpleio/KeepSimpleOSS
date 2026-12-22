@@ -5,9 +5,9 @@
 import { randomUUID } from 'crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
+import { COPILOT_COOKIE } from '@lib/session/cookieName';
 import { cookieJwt, handleOf } from '@lib/session/server';
 
-const COOKIE_NAME = 'aux_sid';
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 /** What the widget makes where crypto.randomUUID is missing. */
@@ -21,13 +21,13 @@ const isHttps = (req: NextApiRequest): boolean => {
 
 /** The browser's session id, issued on its first request. */
 export const ensureSid = (req: NextApiRequest, res: NextApiResponse) => {
-  const held = req.cookies?.[COOKIE_NAME];
+  const held = req.cookies?.[COPILOT_COOKIE];
   if (held && UUID.test(held)) return held;
   const sid = randomUUID();
   const secure = isHttps(req) ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',
-    `${COOKIE_NAME}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}${secure}`,
+    `${COPILOT_COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}${secure}`,
   );
   return sid;
 };

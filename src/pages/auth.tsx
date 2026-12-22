@@ -1,6 +1,8 @@
+// motion-passport: exempt — no motion of its own. AuthLoader draws it and has
+// the reduced-motion branch.
 import { useRouter } from 'next/router';
 import { signIn, signOut, useSession } from 'next-auth/react';
-import { FC, useContext, useEffect } from 'react';
+import { FC, useContext, useEffect, useRef } from 'react';
 
 import { deleteRedirectCookie, getRedirectCookie } from '@lib/cookies';
 
@@ -13,6 +15,7 @@ const Auth: FC = () => {
   const { setAccountData, setToken } = useContext(GlobalContext);
   const { status } = useSession();
   const router = useRouter();
+  const isFinishing = useRef(false);
 
   useEffect(() => {
     if (router.query.provider) {
@@ -54,12 +57,15 @@ const Auth: FC = () => {
         }
       }
 
-      if (status === 'authenticated' && !localStorage.getItem('accessToken')) {
+      if (status === 'authenticated') {
+        if (isFinishing.current) return;
+        isFinishing.current = true;
         const result = await authenticate(setAccountData, setToken);
 
         // strict mode is off in this project, so the union doesn't narrow on
         // `ok`. `'code' in result` narrows to the failure variant.
-        if ('code' in result) {
+        // An account another tab has signed in meanwhile stands.
+        if ('code' in result && !localStorage.getItem('accessToken')) {
           // Tear down the next-auth session so the user can retry cleanly,
           // then bounce them back with an error code the LogIn modal renders.
           await signOut({ redirect: false });

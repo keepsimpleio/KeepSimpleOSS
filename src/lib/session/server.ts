@@ -8,7 +8,7 @@
 import { createHash } from 'crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
-import { SESSION_COOKIE } from '@lib/session/cookieName';
+import { COPILOT_COOKIE, SESSION_COOKIE } from '@lib/session/cookieName';
 
 const HANDLE_PREFIX = 'ks_';
 const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
@@ -47,16 +47,29 @@ export const sessionJwt = (req: NextApiRequest): string | null => {
   return jwt && handleOf(jwt) === bearer ? jwt : null;
 };
 
-const secondsLeft = (jwt: string): number => {
+/** What the token says of itself. Read, not verified: the CMS does that. */
+const claimsOf = (
+  jwt: string,
+): { id?: unknown; iat?: unknown; exp?: unknown } | null => {
   try {
-    const { exp } = JSON.parse(
-      Buffer.from(jwt.split('.')[1], 'base64url').toString(),
-    ) as { exp?: number };
-    if (typeof exp !== 'number') return DEFAULT_AGE_S;
-    return Math.max(0, Math.floor(exp - Date.now() / 1000));
+    return JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
   } catch {
-    return 0;
+    return null;
   }
+};
+
+const secondsLeft = (jwt: string): number => {
+  const claims = claimsOf(jwt);
+  if (!claims) return 0;
+  if (typeof claims.exp !== 'number') return DEFAULT_AGE_S;
+  return Math.max(0, Math.floor(claims.exp - Date.now() / 1000));
+};
+
+/** Whether the cookie holds a sign-in made after this token's. */
+export const hasNewerSession = (req: NextApiRequest, jwt: string): boolean => {
+  const held = cookieJwt(req);
+  if (!held || held === jwt) return false;
+  return Number(claimsOf(held)?.iat ?? 0) > Number(claimsOf(jwt)?.iat ?? 0);
 };
 
 const cookie = (name: string, value: string, maxAge: number): string =>
@@ -65,18 +78,27 @@ const cookie = (name: string, value: string, maxAge: number): string =>
 /** Puts the token into the cookie and answers the page's handle. Null for a
  * token that is malformed or has run out. */
 export const openSession = (
+  req: NextApiRequest,
   res: NextApiResponse,
   jwt: unknown,
 ): string | null => {
   if (typeof jwt !== 'string' || !isJwt(jwt)) return null;
   const age = secondsLeft(jwt);
   if (age === 0) return null;
-  res.setHeader('Set-Cookie', cookie(SESSION_COOKIE, jwt, age));
+  const held = cookieJwt(req);
+  const isAnother = held && claimsOf(held)?.id !== claimsOf(jwt)?.id;
+  res.setHeader('Set-Cookie', [
+    cookie(SESSION_COOKIE, jwt, age),
+    ...(isAnother ? [cookie(COPILOT_COOKIE, '', 0)] : []),
+  ]);
   return handleOf(jwt);
 };
 
 export const closeSession = (res: NextApiResponse): void => {
-  res.setHeader('Set-Cookie', cookie(SESSION_COOKIE, '', 0));
+  res.setHeader('Set-Cookie', [
+    cookie(SESSION_COOKIE, '', 0),
+    cookie(COPILOT_COOKIE, '', 0),
+  ]);
 };
 
 /** Against the host this request was served on, so it holds on every
