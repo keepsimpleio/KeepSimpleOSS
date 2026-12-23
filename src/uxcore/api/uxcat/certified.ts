@@ -4,8 +4,6 @@ import type { Person } from '@uxcore/local-types/uxcat-types/types';
 
 const FRESH_MS = 10 * 60_000;
 const RETRY_MS = 60_000;
-/** Level 10 opens the final test, a passed one gives level 11. */
-const CERTIFIED_LEVEL = 11;
 
 let people: Person[] = [];
 let readAgainAt = 0;
@@ -15,7 +13,7 @@ const read = async (): Promise<void> => {
   const answers = await Promise.all(
     certified.map(username => readPerson(username).catch(() => null)),
   );
-  const found = answers.filter(person => person?.level >= CERTIFIED_LEVEL);
+  const found = answers.filter(person => person?.isCertified);
   // A bad minute of the service must not shorten the list already held.
   if (found.length >= people.length) people = found;
   readAgainAt =

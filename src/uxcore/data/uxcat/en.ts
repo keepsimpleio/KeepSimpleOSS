@@ -46,7 +46,6 @@ The test is free, as everything around here, always.`,
   nextPerson: 'Next person',
   leaderboard: 'Leaderboard',
   points: 'Points',
-  certifiedOn: 'Certified',
   openProfile: 'Open profile',
 };
 

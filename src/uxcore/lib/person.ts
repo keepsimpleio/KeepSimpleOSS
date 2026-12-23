@@ -21,11 +21,11 @@ export const pictureOf = (picture?: string | null): string => {
 /** The title a person wears next to the level. The certified one goes to
  * everybody who passed and has not picked another. */
 export const titleOf = (
-  { title, certifiedAt }: Person,
+  { title, isCertified }: Person,
   locale: TRouter['locale'],
 ): string => {
   const isDefault = title === uxcatData.en.certifiedLevel;
-  return isDefault || (!title && certifiedAt)
+  return isDefault || (!title && isCertified)
     ? uxcatData[locale].certifiedLevel
     : title;
 };

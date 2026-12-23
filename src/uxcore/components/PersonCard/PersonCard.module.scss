@@ -140,12 +140,6 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
   line-height: 20px;
 }
 
-.date {
-  color: #000000a6;
-  font-size: 13px;
-  line-height: 20px;
-}
-
 .figures {
   display: grid;
   align-self: stretch;
@@ -251,7 +245,6 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
     color: #c79be8;
   }
 
-  .date,
   .figure dt {
     color: #dadada;
   }

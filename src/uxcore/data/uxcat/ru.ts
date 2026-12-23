@@ -49,7 +49,6 @@ const ru = {
   nextPerson: 'Следующий человек',
   leaderboard: 'Таблица лидеров',
   points: 'Очки',
-  certifiedOn: 'Сертификат получен',
   openProfile: 'Открыть профиль',
 };
 

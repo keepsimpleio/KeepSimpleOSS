@@ -186,7 +186,7 @@ export type Person = {
   achievements: number;
   picture: string;
   cover: string;
-  certifiedAt: string;
+  isCertified: boolean;
 };
 
 export type LeaderboardRow = {

@@ -17,15 +17,13 @@ interface PersonCardProps {
   onBlur: FocusEventHandler;
 }
 
-const DATE_LOCALES = { en: 'en-GB', ru: 'ru-RU', hy: 'hy-AM' };
-
 // The entrance is a short CSS animation; the stylesheet leaves only the fade
 // of it under prefers-reduced-motion.
 const PersonCard: FC<PersonCardProps> = ({ card, ref, ...handlers }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
   const { person, side, style, isInstant } = card;
-  const { username, picture, cover, certifiedAt, level } = person;
+  const { username, picture, cover, isCertified, level } = person;
   const texts = uxcatData[locale];
 
   const levelText = `${texts.lvl} ${level}`;
@@ -44,7 +42,7 @@ const PersonCard: FC<PersonCardProps> = ({ card, ref, ...handlers }) => {
       aria-label={username}
       className={cn(styles.card, styles[side], {
         [styles.instant]: isInstant,
-        [styles.certified]: !!certifiedAt,
+        [styles.certified]: isCertified,
       })}
       style={style}
       {...handlers}
@@ -71,16 +69,6 @@ const PersonCard: FC<PersonCardProps> = ({ card, ref, ...handlers }) => {
       <span className={styles.title}>
         {title ? `${title} (${levelText})` : levelText}
       </span>
-      {!!certifiedAt && (
-        <span className={styles.date}>
-          {texts.certifiedOn}{' '}
-          {new Date(certifiedAt).toLocaleDateString(DATE_LOCALES[locale], {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          })}
-        </span>
-      )}
       <dl className={styles.figures}>
         {figures.map(({ label, value }) => (
           <div key={label} className={styles.figure}>

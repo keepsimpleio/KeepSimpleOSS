@@ -46,7 +46,6 @@ The test is free, as everything around here, always.`,
   nextPerson: 'Հաջորդ մարդը',
   leaderboard: 'Առաջատարներ',
   points: 'Points',
-  certifiedOn: 'Սերտիֆիկացված է',
   openProfile: 'Բացել պրոֆիլը',
 };
 
