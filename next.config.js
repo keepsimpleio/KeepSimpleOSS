@@ -29,7 +29,6 @@ module.exports = withBundleAnalyzer({
       "'unsafe-inline'",
       // Next.js dev mode (Fast Refresh) requires eval.
       isDev ? "'unsafe-eval'" : '',
-      'https://analytics.ahrefs.com',
       'https://www.googletagmanager.com',
       'https://www.google-analytics.com',
       'https://cdn.mxpnl.com',

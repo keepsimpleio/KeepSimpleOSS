@@ -1,6 +1,5 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import Script from 'next/script';
 import type { FC } from 'react';
 
 import type { TRouter } from '@local-types/global';
@@ -344,15 +343,6 @@ const SeoGenerator: FC<SeoGeneratorProps> = ({
           }}
         />
       </Head>
-      <Script
-        src="https://analytics.ahrefs.com/analytics.js"
-        data-key={process.env.NEXT_PUBLIC_AHREFS_ANALYTICS_KEY}
-        strategy="afterInteractive"
-      />
-      <Script
-        src="https://seogeosolver.administration.ae/track.js"
-        strategy="afterInteractive"
-      />
     </>
   );
 };
