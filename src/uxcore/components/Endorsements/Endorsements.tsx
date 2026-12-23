@@ -11,7 +11,10 @@ import landingPage from '@data/landingPage';
 import styles from './Endorsements.module.scss';
 
 interface EndorsementsProps {
-  endorsements: Endorsement[];
+  endorsements?: Endorsement[];
+  /** What the page leaves free on the left: the corner of the diagram, or the
+   * margin beside a centred column. */
+  beside: 'diagram' | 'column';
 }
 
 const SHOWN_MS = 9000;
@@ -34,38 +37,43 @@ const rememberDismissal = (): void => {
   } catch {}
 };
 
-const Endorsements: FC<EndorsementsProps> = ({ endorsements }) => {
+const Endorsements: FC<EndorsementsProps> = ({ endorsements = [], beside }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
   const { supportedBy } = landingPage[locale === 'ru' ? 'ru' : 'en'];
   const { dismiss } = endorsementsData[locale];
-  // The page draws this part in the browser only, so storage is there to ask.
-  const [isDismissed, setIsDismissed] = useState(wasDismissed);
+  // The server cannot know of a dismissal, so nothing is drawn until the
+  // browser has been asked: a dismissed block never flashes.
+  const [isShown, setIsShown] = useState(false);
   const [current, setCurrent] = useState(0);
   const [isHeld, setIsHeld] = useState(false);
   const count = endorsements.length;
 
+  useEffect(() => setIsShown(!wasDismissed()), []);
+
   // Turns by itself, except while somebody is on it, the tab is in the
   // background, or the visitor asked for less motion.
   useEffect(() => {
-    if (isDismissed || isHeld || count < 2) return;
+    if (!isShown || isHeld || count < 2) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = setInterval(() => {
       if (!document.hidden) setCurrent(index => (index + 1) % count);
     }, SHOWN_MS);
     return () => clearInterval(timer);
-  }, [isDismissed, isHeld, count, current]);
+  }, [isShown, isHeld, count, current]);
 
   const handleDismiss = () => {
     rememberDismissal();
-    setIsDismissed(true);
+    setIsShown(false);
   };
 
-  if (!count || isDismissed) return null;
+  if (!count || !isShown) return null;
 
   return (
     <section
-      className={cn(styles.endorsements, { [styles.narrow]: locale !== 'en' })}
+      className={cn(styles.endorsements, styles[beside], {
+        [styles.narrow]: beside === 'diagram' && locale !== 'en',
+      })}
       aria-label={supportedBy}
       onPointerEnter={() => setIsHeld(true)}
       onPointerLeave={() => setIsHeld(false)}

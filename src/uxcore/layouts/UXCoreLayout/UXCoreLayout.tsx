@@ -248,9 +248,7 @@ const UXCoreLayout: FC<UXCoreLayoutProps> = ({
                 )}
 
                 <Logos className={styles.Logos} />
-                {!!endorsements?.length && (
-                  <Endorsements endorsements={endorsements} />
-                )}
+                <Endorsements endorsements={endorsements} beside="diagram" />
               </>
             )}
             {!isCoreView && (

@@ -1,3 +1,16 @@
+import Endorsements from '@uxcore/components/Endorsements';
+import Table from '@uxcore/components/Table';
+import ToolFooter from '@uxcore/components/ToolFooter';
+import PanelHeader from '@uxcore/components/uxcg/PanelHeader';
+import TagContainer from '@uxcore/components/uxcg/TagContainer';
+import uxcgDescriptionData from '@uxcore/data/uxcgDescriptionData';
+import useSpinner from '@uxcore/hooks/useSpinner';
+import type {
+  Endorsement,
+  QuestionType,
+  TagType,
+} from '@uxcore/local-types/data';
+import { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
 import { useRouter } from 'next/router';
 import React, {
@@ -9,18 +22,6 @@ import React, {
   useState,
 } from 'react';
 
-import { QuestionType, TagType } from '@uxcore/local-types/data';
-import { TRouter } from '@uxcore/local-types/global';
-
-import useSpinner from '@uxcore/hooks/useSpinner';
-
-import uxcgDescriptionData from '@uxcore/data/uxcgDescriptionData';
-
-import Table from '@uxcore/components/Table';
-import ToolFooter from '@uxcore/components/ToolFooter';
-import PanelHeader from '@uxcore/components/uxcg/PanelHeader';
-import TagContainer from '@uxcore/components/uxcg/TagContainer';
-
 import styles from './UXCGLayout.module.scss';
 
 interface UXCGLayoutProps {
@@ -30,6 +31,7 @@ interface UXCGLayoutProps {
   searchValue?: string;
   setSearchValue?: (value: string) => void;
   allQuestions: any;
+  endorsements?: Endorsement[];
 }
 
 const UXCGLayout: FC<UXCGLayoutProps> = ({
@@ -39,6 +41,7 @@ const UXCGLayout: FC<UXCGLayoutProps> = ({
   searchValue,
   setSearchValue,
   allQuestions,
+  endorsements,
 }) => {
   const { setIsVisible } = useSpinner()[0];
   const searchDebounce: any = useRef();
@@ -342,6 +345,7 @@ const UXCGLayout: FC<UXCGLayoutProps> = ({
         </section>
         <div className={styles.Motto}>Be Kind. Do Good.</div>
       </div>
+      <Endorsements endorsements={endorsements} beside="column" />
       <ToolFooter page="uxcg" />
     </div>
   );

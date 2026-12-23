@@ -1,3 +1,4 @@
+import { getEndorsements } from '@uxcore/api/endorsements';
 import { getUXCGSeo } from '@uxcore/api/mainPageSeo';
 import { getStrapiQuestions } from '@uxcore/api/questions';
 import { getTags } from '@uxcore/api/tags';
@@ -9,7 +10,11 @@ import {
   mergeQuestionsLocalization,
   slimUXCGQuestions,
 } from '@uxcore/lib/helpers';
-import { QuestionType, TagType } from '@uxcore/local-types/data';
+import type {
+  Endorsement,
+  QuestionType,
+  TagType,
+} from '@uxcore/local-types/data';
 import { TRouter } from '@uxcore/local-types/global';
 import { GetStaticProps } from 'next';
 import { useRouter } from 'next/router';
@@ -20,6 +25,7 @@ interface UxcgProps {
   questionsSeo: TagType[];
   mainSeo: { en: any; ru: any };
   allQuestions: QuestionType[];
+  endorsements: Endorsement[];
 }
 
 const Index: FC<UxcgProps> = ({
@@ -27,6 +33,7 @@ const Index: FC<UxcgProps> = ({
   mainSeo,
   tags,
   allQuestions,
+  endorsements,
 }) => {
   const router = useRouter();
   const [searchValue, setSearchValue] = useState<string>('');
@@ -55,6 +62,7 @@ const Index: FC<UxcgProps> = ({
         allQuestions={allQuestions}
         searchValue={searchValue}
         setSearchValue={setSearchValue}
+        endorsements={endorsements}
       />
       <Spinner />
     </>
@@ -65,7 +73,11 @@ export default Index;
 
 export const getStaticProps: GetStaticProps = async ({ locale }) => {
   const tags = getTags();
-  const questions = await getStrapiQuestions();
+  const [questions, mainSeo, endorsements] = await Promise.all([
+    getStrapiQuestions(),
+    getUXCGSeo(),
+    getEndorsements(locale),
+  ]);
   // HYTranslation TODO
   const sortedQuestions = mergeQuestionsLocalization(
     questions.en,
@@ -75,7 +87,6 @@ export const getStaticProps: GetStaticProps = async ({ locale }) => {
     sortedQuestions,
     locale as 'en' | 'ru' | 'hy',
   );
-  const mainSeo = await getUXCGSeo();
 
   return {
     props: {
@@ -83,6 +94,7 @@ export const getStaticProps: GetStaticProps = async ({ locale }) => {
       questionsSeo,
       mainSeo,
       allQuestions: slimUXCGQuestions(questions, locale),
+      endorsements,
     },
     revalidate: 5,
   };

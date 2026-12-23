@@ -1,4 +1,5 @@
 import { getStrapiBiases } from '@uxcore/api/biases';
+import { getEndorsements } from '@uxcore/api/endorsements';
 import { getUXCGSeo } from '@uxcore/api/mainPageSeo';
 import { getStrapiQuestions } from '@uxcore/api/questions';
 import { getTags } from '@uxcore/api/tags';
@@ -14,7 +15,8 @@ import {
   slimUXCGQuestions,
 } from '@uxcore/lib/helpers';
 import { getUXCGSlugPaths } from '@uxcore/lib/paths';
-import {
+import type {
+  Endorsement,
   QuestionType,
   StrapiBiasType,
   TagType,
@@ -40,6 +42,7 @@ interface UXCGIdProps {
   id?: number;
   languageSwitchSlugs?: Record<string, string>;
   biases: Record<string, StrapiBiasType[]>;
+  endorsements: Endorsement[];
 }
 
 const Slug: FC<UXCGIdProps> = ({
@@ -55,6 +58,7 @@ const Slug: FC<UXCGIdProps> = ({
   id,
   languageSwitchSlugs,
   biases,
+  endorsements,
 }) => {
   const router = useRouter();
   const { asPath, locale } = router as TRouter;
@@ -203,6 +207,7 @@ const Slug: FC<UXCGIdProps> = ({
         searchValue={searchValue}
         setSearchValue={setSearchValue}
         allQuestions={allQuestions}
+        endorsements={endorsements}
       />
     </>
   );
@@ -244,8 +249,12 @@ export const getStaticProps: GetStaticProps = async ({ params, locale }) => {
   }
 
   const tags = getTags();
-  const questions = await getStrapiQuestions();
-  const biases = await getStrapiBiases();
+  const [questions, biases, mainSeo, endorsements] = await Promise.all([
+    getStrapiQuestions(),
+    getStrapiBiases(),
+    getUXCGSeo(),
+    getEndorsements(locale),
+  ]);
 
   const sortedQuestions = mergeQuestionsLocalization(
     questions.en,
@@ -257,7 +266,6 @@ export const getStaticProps: GetStaticProps = async ({ params, locale }) => {
     sortedQuestions,
     locale as 'en' | 'ru' | 'hy',
   );
-  const mainSeo = await getUXCGSeo();
 
   const question = questions[locale as 'en' | 'ru' | 'hy'].find(
     ({ attributes }) => String(attributes?.slug) === slug,
@@ -297,6 +305,7 @@ export const getStaticProps: GetStaticProps = async ({ params, locale }) => {
       answerRelatedQuestions: answerRelatedQuestions || null,
       questionsLength: sortedQuestions?.length,
       allQuestions: slimUXCGQuestions(questions, locale),
+      endorsements,
       id: question?.attributes.number || null,
       biases: { [locale]: biases[locale as 'en' | 'ru' | 'hy'] ?? [] },
     },

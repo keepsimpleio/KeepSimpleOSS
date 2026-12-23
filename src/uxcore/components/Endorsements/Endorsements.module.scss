@@ -1,9 +1,23 @@
 $ease: cubic-bezier(0.2, 0, 0, 1);
 
-// The labels of the diagram start where the window lets them, so the block
-// shows only at sizes that leave it a free corner, and only as wide as that
-// corner is. The diagram is drawn at 80% on screens denser than 1x, which is
-// why those have room earlier. English labels are the shortest.
+@mixin large {
+  .quote {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .name {
+    font-size: 14px;
+  }
+
+  .about {
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+
+// Shown only at window sizes that leave it a free corner, and only as wide as
+// that corner is: see the two places at the end.
 .endorsements {
   --width: 220px;
 
@@ -168,34 +182,41 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
   }
 }
 
+// The labels of the diagram start where the window lets them. It is drawn at
+// 80% on screens denser than 1x, which is why those have room earlier. English
+// labels are the shortest.
 @media (min-width: 1360px) and (min-height: 640px) and (min-resolution: 1.01dppx),
   (min-width: 1800px) and (min-height: 640px) {
-  .endorsements {
+  .diagram {
     display: block;
   }
 }
 
 @media (min-width: 1700px) and (min-resolution: 1.01dppx), (min-width: 1900px) {
-  .endorsements {
+  .diagram {
     --width: 300px;
+
+    @include large;
   }
 
   .narrow {
     --width: 260px;
   }
+}
 
-  .quote {
-    font-size: 14px;
-    line-height: 20px;
+// The column is 900px wide and centred: the margin beside it holds the block
+// with 20px on either side, a scrollbar counted in.
+@media (min-width: 1440px) and (min-height: 640px) {
+  .column {
+    display: block;
   }
+}
 
-  .name {
-    font-size: 14px;
-  }
+@media (min-width: 1600px) {
+  .column {
+    --width: 300px;
 
-  .about {
-    font-size: 12px;
-    line-height: 16px;
+    @include large;
   }
 }
 

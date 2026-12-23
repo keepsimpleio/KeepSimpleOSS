@@ -1,4 +1,5 @@
 import { getStrapiBiases } from '@uxcore/api/biases';
+import { getEndorsements } from '@uxcore/api/endorsements';
 import { getUXCPSeo } from '@uxcore/api/mainPageSeo';
 import { getStrapiQuestions } from '@uxcore/api/questions';
 import { getTags } from '@uxcore/api/tags';
@@ -6,6 +7,7 @@ import SeoGenerator from '@uxcore/components/SeoGenerator';
 import Spinner from '@uxcore/components/Spinner';
 import UXCPLayout from '@uxcore/layouts/UXCPLayout';
 import type {
+  Endorsement,
   QuestionType,
   StrapiBiasType,
   TagType,
@@ -20,9 +22,16 @@ interface UXCPProps {
   strapiBiases: StrapiBiasType[];
   tags: TagType[];
   seo: { en: any; ru: any };
+  endorsements: Endorsement[];
 }
 
-const Index: FC<UXCPProps> = ({ questions, strapiBiases, tags, seo }) => {
+const Index: FC<UXCPProps> = ({
+  questions,
+  strapiBiases,
+  tags,
+  seo,
+  endorsements,
+}) => {
   const router = useRouter();
   const { locale } = router as TRouter;
   const isRu = locale === 'ru';
@@ -59,6 +68,7 @@ const Index: FC<UXCPProps> = ({ questions, strapiBiases, tags, seo }) => {
         allLangBiases={strapiBiases}
         tags={tags}
         biases={strapiBiasesData}
+        endorsements={endorsements}
       />
       <Spinner />
     </>
@@ -68,10 +78,12 @@ const Index: FC<UXCPProps> = ({ questions, strapiBiases, tags, seo }) => {
 export const getStaticProps: GetStaticProps = async ({ locale }) => {
   const current = locale as 'en' | 'ru' | 'hy';
   const tags = getTags();
-  const questions = await getStrapiQuestions();
-  const strapiBiases = await getStrapiBiases();
-
-  const mainSeo = await getUXCPSeo();
+  const [questions, strapiBiases, mainSeo, endorsements] = await Promise.all([
+    getStrapiQuestions(),
+    getStrapiBiases(),
+    getUXCPSeo(),
+    getEndorsements(locale),
+  ]);
 
   return {
     props: {
@@ -82,6 +94,7 @@ export const getStaticProps: GetStaticProps = async ({ locale }) => {
       questions: { [current]: questions[current] ?? [] },
       tags,
       seo: mainSeo,
+      endorsements,
     },
     revalidate: 5,
   };
