@@ -446,9 +446,9 @@ function checkSiteFacts() {
     assert.equal(siteFacts(q, 'en'), '');
   }
   assert.match(siteFacts('где мой сертификат?', 'ru'), /10-м уровне/);
-  // Level 10 opens the Final Test; only passing it gives the certificate.
-  assert.match(siteFacts('где мой сертификат?', 'ru'), /Финальный Тест/);
-  assert.match(siteFacts('my certificate?', 'en'), /passing the Final Test/);
+  // Level 10 opens the final test; only passing it gives the certificate.
+  assert.match(siteFacts('где мой сертификат?', 'ru'), /Пройти Сертификацию/);
+  assert.match(siteFacts('my certificate?', 'en'), /Pass Certification/);
 }
 
 function checkReturnAddress() {

@@ -8,7 +8,7 @@ const en = {
   reminderTxt: 'Remind Me',
   nextTestTxt: 'Next test available in',
   startBtn: 'Begin Test',
-  finalTest: 'Final Test',
+  finalTest: 'Pass Certification',
   continueTest: 'Continue Test',
   done: 'Done',
   insight: 'Genuine knowledge requires patience and dedication.',

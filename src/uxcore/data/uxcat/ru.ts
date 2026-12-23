@@ -23,7 +23,7 @@ const ru = {
   hoursTxtShort: 'ч.',
   secondsTxtShort: 'с.',
   continueTest: 'Продолжить Тест',
-  finalTestTxt: 'Финальный Тест',
+  finalTestTxt: 'Пройти Сертификацию',
   achievedOnlyTxt: 'Только полученные',
   allTxt: 'Все',
   showAchievementDropdown: 'Показать',

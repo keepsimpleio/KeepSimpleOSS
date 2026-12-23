@@ -8,7 +8,7 @@ const hy = {
   reminderTxt: 'Remind Me',
   nextTestTxt: 'Next test available in',
   startBtn: 'Begin Test',
-  finalTest: 'Final Test',
+  finalTest: 'Անցնել սերտիֆիկացում',
   continueTest: 'Continue Test',
   done: 'Done',
   insight: 'Genuine knowledge requires patience and dedication.',
