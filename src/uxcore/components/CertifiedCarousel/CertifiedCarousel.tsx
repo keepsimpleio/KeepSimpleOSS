@@ -160,7 +160,7 @@ const CertifiedCarousel: FC<CertifiedCarouselProps> = ({ people }) => {
                 data-seat={seat}
                 aria-label={username}
                 aria-pressed={place === 0}
-                aria-hidden={isHidden}
+                inert={isHidden}
                 tabIndex={place === 0 ? 0 : -1}
                 onClick={() => handlePersonClick(index)}
                 onPointerMove={event => hover(event, username, () => person)}
