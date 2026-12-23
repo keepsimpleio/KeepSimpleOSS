@@ -95,9 +95,32 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
   line-height: 15px;
 }
 
+.controls {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+
 .dots {
   display: flex;
-  margin: 4px 0 0 -8px;
+  margin-left: -8px;
+}
+
+.dismiss {
+  height: 24px;
+  margin-left: auto;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: #000000a6;
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+  }
 }
 
 .dot {
@@ -138,6 +161,10 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
 
   .dot[aria-current='true']:hover::before {
     opacity: 1;
+  }
+
+  .dismiss:hover {
+    text-decoration: underline;
   }
 }
 
@@ -189,7 +216,8 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
     color: #7fb3d5;
   }
 
-  .about {
+  .about,
+  .dismiss {
     color: #dadadac7;
   }
 
@@ -197,7 +225,8 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
     background-color: #7fb3d5;
   }
 
-  .dot:focus-visible {
+  .dot:focus-visible,
+  .dismiss:focus-visible {
     outline-color: #7fb3d5;
   }
 }

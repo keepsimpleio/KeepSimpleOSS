@@ -1,3 +1,4 @@
+import endorsementsData from '@uxcore/data/endorsements';
 import type { Endorsement } from '@uxcore/local-types/data';
 import type { TRouter } from '@uxcore/local-types/global';
 import cn from 'classnames';
@@ -14,13 +15,32 @@ interface EndorsementsProps {
 }
 
 const SHOWN_MS = 9000;
+const DISMISSED_KEY = 'endorsementsDismissed';
 /** React 19 knows `inert`, the installed React types do not yet. */
 const OUT_OF_SIGHT = { inert: true } as object;
+
+// A browser that refuses storage still hides the block until the page is left.
+const wasDismissed = (): boolean => {
+  try {
+    return sessionStorage.getItem(DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const rememberDismissal = (): void => {
+  try {
+    sessionStorage.setItem(DISMISSED_KEY, '1');
+  } catch {}
+};
 
 const Endorsements: FC<EndorsementsProps> = ({ endorsements }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
   const { supportedBy } = landingPage[locale === 'ru' ? 'ru' : 'en'];
+  const { dismiss } = endorsementsData[locale];
+  // The page draws this part in the browser only, so storage is there to ask.
+  const [isDismissed, setIsDismissed] = useState(wasDismissed);
   const [current, setCurrent] = useState(0);
   const [isHeld, setIsHeld] = useState(false);
   const count = endorsements.length;
@@ -28,15 +48,20 @@ const Endorsements: FC<EndorsementsProps> = ({ endorsements }) => {
   // Turns by itself, except while somebody is on it, the tab is in the
   // background, or the visitor asked for less motion.
   useEffect(() => {
-    if (isHeld || count < 2) return;
+    if (isDismissed || isHeld || count < 2) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = setInterval(() => {
       if (!document.hidden) setCurrent(index => (index + 1) % count);
     }, SHOWN_MS);
     return () => clearInterval(timer);
-  }, [isHeld, count, current]);
+  }, [isDismissed, isHeld, count, current]);
 
-  if (!count) return null;
+  const handleDismiss = () => {
+    rememberDismissal();
+    setIsDismissed(true);
+  };
+
+  if (!count || isDismissed) return null;
 
   return (
     <section
@@ -71,20 +96,29 @@ const Endorsements: FC<EndorsementsProps> = ({ endorsements }) => {
           </figure>
         ))}
       </div>
-      {count > 1 && (
-        <div className={styles.dots}>
-          {endorsements.map(({ name }, index) => (
-            <button
-              key={name}
-              type="button"
-              className={styles.dot}
-              aria-label={name}
-              aria-current={index === current}
-              onClick={() => setCurrent(index)}
-            />
-          ))}
-        </div>
-      )}
+      <div className={styles.controls}>
+        {count > 1 && (
+          <div className={styles.dots}>
+            {endorsements.map(({ name }, index) => (
+              <button
+                key={name}
+                type="button"
+                className={styles.dot}
+                aria-label={name}
+                aria-current={index === current}
+                onClick={() => setCurrent(index)}
+              />
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className={styles.dismiss}
+          onClick={handleDismiss}
+        >
+          {dismiss}
+        </button>
+      </div>
     </section>
   );
 };
