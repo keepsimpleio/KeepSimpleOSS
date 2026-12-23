@@ -16,6 +16,7 @@ import SelectionView from '@uxcore/components/_uxcp/SelectionView';
 import SuggestedQuestions from '@uxcore/components/_uxcp/SuggestedQuestions';
 import UXCPDescription from '@uxcore/components/_uxcp/UXCPDescription';
 import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
+import Endorsements from '@uxcore/components/Endorsements';
 import Input from '@uxcore/components/Input';
 import Section from '@uxcore/components/Section';
 import ToolFooter from '@uxcore/components/ToolFooter';
@@ -26,6 +27,7 @@ import { copyToClipboard } from '@uxcore/lib/helpers';
 import { keepRowDraft } from '@uxcore/lib/rowDraft';
 import { calculateData, generateUXCPLink } from '@uxcore/lib/uxcp-helpers';
 import type {
+  Endorsement,
   QuestionType,
   StrapiBiasType,
   TagType,
@@ -69,6 +71,7 @@ interface UXCPLayoutProps {
   isSinglePersona?: boolean;
   personaDecisionTable?: any;
   existingPersonaName?: string;
+  endorsements?: Endorsement[];
 }
 
 const UXCPLayout: FC<UXCPLayoutProps> = ({
@@ -79,6 +82,7 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
   biases,
   tags,
   allLangBiases,
+  endorsements,
 }) => {
   const router = useRouter();
   const { isMobile } = useMobile()[1];
@@ -583,6 +587,7 @@ const UXCPLayout: FC<UXCPLayoutProps> = ({
         </section>
         <div className={styles.Motto}>Be Kind. Do Good.</div>
       </div>
+      <Endorsements endorsements={endorsements} beside="column" />
       <ToolFooter page="uxcp" />
       {personaExistWarning && (
         <PersonaExistsModal

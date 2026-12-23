@@ -176,3 +176,24 @@ export type UXCatDataTypes = {
   keywords: string;
   updatedAt?: string;
 };
+
+export type Person = {
+  username: string;
+  title: string;
+  level: number;
+  points: number;
+  rank: number | null;
+  achievements: number;
+  picture: string;
+  cover: string;
+  isCertified: boolean;
+};
+
+export type LeaderboardRow = {
+  /** Null for somebody without a place: no points yet, or a test account. */
+  rank: number | null;
+  username: string;
+  points: number;
+  picture: string | null;
+  isMe: boolean;
+};

@@ -1,0 +1,242 @@
+$ease: cubic-bezier(0.2, 0, 0, 1);
+
+// Where each person stands: distance from the middle, size and strength, from
+// the middle outwards. The last seat is the one out of sight.
+$wide:
+  (0px 1 1), (112px 0.72 0.9), (196px 0.6 0.7), (268px 0.5 0.5),
+  (330px 0.42 0.3), (380px 0.36 0);
+$narrow:
+  (0px 1 1), (84px 0.66 0.85), (138px 0.46 0.5), (170px 0.36 0), (170px 0.36 0),
+  (170px 0.36 0);
+
+@mixin seats($seats) {
+  @for $index from 1 through length($seats) {
+    $seat: nth($seats, $index);
+    $distance: $index - 1;
+
+    &[data-seat='#{$distance}'] {
+      transform: translateX(nth($seat, 1)) scale(nth($seat, 2));
+      opacity: nth($seat, 3);
+      z-index: 10 - $distance;
+    }
+
+    @if $distance > 0 {
+      &[data-seat='-#{$distance}'] {
+        transform: translateX(-1 * nth($seat, 1)) scale(nth($seat, 2));
+        opacity: nth($seat, 3);
+        z-index: 10 - $distance;
+      }
+    }
+  }
+}
+
+.certified {
+  position: relative;
+  box-sizing: border-box;
+  margin-bottom: 32px;
+  padding: 32px 24px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  background-color: #fff;
+  text-align: center;
+}
+
+.title {
+  margin: 0 0 24px;
+  color: #28587b;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arrow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 11;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #28587b;
+  cursor: pointer;
+
+  svg {
+    fill: currentColor;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+  }
+}
+
+.previous svg {
+  transform: scaleX(-1);
+}
+
+.ring {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 120px;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.person {
+  @include seats($wide);
+
+  position: absolute;
+  top: 12px;
+  left: calc(50% - 48px);
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background-color: #e4e9ef;
+  cursor: pointer;
+  transition:
+    transform 300ms $ease,
+    opacity 300ms $ease,
+    border-color 300ms $ease;
+
+  &[data-seat='0'] {
+    border-color: #de915b;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+    outline-offset: 2px;
+  }
+}
+
+.wrapped {
+  transition: opacity 300ms $ease;
+}
+
+.hidden {
+  pointer-events: none;
+}
+
+.picture {
+  width: 100%;
+  height: 100%;
+  font-size: 36px;
+}
+
+.badge {
+  position: absolute;
+  top: 78px;
+  left: calc(50% + 14px);
+  z-index: 11;
+  pointer-events: none;
+}
+
+.chosen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  color: #28587b;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level {
+  color: #000000a6;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .arrow:hover {
+    background-color: #28587b14;
+  }
+
+  .name:hover {
+    text-decoration: underline;
+  }
+}
+
+@media (max-width: 800px) {
+  .certified {
+    margin-bottom: 16px;
+    padding: 24px 4px;
+  }
+
+  .title {
+    margin-bottom: 16px;
+    padding: 0 8px;
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .stage {
+    gap: 0;
+  }
+
+  .person {
+    @include seats($narrow);
+
+    // Out of sight on a phone, so out of reach as well.
+    &[data-seat='3'],
+    &[data-seat='-3'],
+    &[data-seat='4'],
+    &[data-seat='-4'] {
+      pointer-events: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .person {
+    transition: opacity 300ms $ease;
+  }
+}
+
+:global(body.darkTheme) {
+  .certified {
+    border-color: #303338;
+    background-color: #1b1e26;
+  }
+
+  .title,
+  .name,
+  .arrow {
+    color: #7fb3d5;
+  }
+
+  .arrow:focus-visible,
+  .person:focus-visible {
+    outline-color: #7fb3d5;
+  }
+
+  .person {
+    background-color: #303338;
+  }
+
+  .level {
+    color: #dadada;
+  }
+}

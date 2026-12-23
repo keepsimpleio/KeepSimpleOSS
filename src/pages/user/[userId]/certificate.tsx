@@ -18,7 +18,11 @@ const Certificate = ({ userId, certificate }) => {
   const name =
     String(userId).toLowerCase() === 'tufuka48'
       ? 'Кузнецов Тимофей Юрьевич'
-      : `${certificate?.name} ${certificate?.surname}`;
+      : // Many accounts come without a surname, some without any name.
+        [certificate?.name, certificate?.surname]
+          .map(part => part?.trim())
+          .filter(Boolean)
+          .join(' ') || userId;
   const date = new Date(certificate?.certificatedAt);
   const day = date.getUTCDate();
   const month = date.getUTCMonth() + 1;

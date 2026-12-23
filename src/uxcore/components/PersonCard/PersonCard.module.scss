@@ -1,0 +1,260 @@
+$ease: cubic-bezier(0.2, 0, 0, 1);
+
+.card {
+  position: absolute;
+  z-index: 100;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  background-color: #fff;
+  box-shadow:
+    0 2px 6px #28587b1f,
+    0 20px 48px #28587b3d;
+  text-align: center;
+  animation: arrive 200ms $ease;
+
+  // Carries the pointer over the gap between the person and the card.
+  &::after {
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 13px;
+    content: '';
+  }
+}
+
+.above {
+  --from: translateY(8px) scale(0.97);
+
+  &::after {
+    top: 100%;
+  }
+}
+
+.below {
+  --from: translateY(-8px) scale(0.97);
+
+  &::after {
+    bottom: 100%;
+  }
+}
+
+.beside {
+  --from: translateX(-8px) scale(0.97);
+
+  transform-origin: 0 50%;
+
+  &::after {
+    display: none;
+  }
+}
+
+.instant {
+  animation: none;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: var(--from);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.cover {
+  align-self: stretch;
+  height: 88px;
+  margin: 0 -16px;
+  border-radius: 3px 3px 0 0;
+  background-color: #28587b;
+  background-image: linear-gradient(120deg, #28587b, #7fb3d5);
+  background-position: center;
+  background-size: cover;
+}
+
+.portrait {
+  position: relative;
+  margin-top: -56px;
+}
+
+.avatar {
+  box-sizing: border-box;
+  width: 96px;
+  height: 96px;
+  border: 4px solid #fff;
+  font-size: 36px;
+}
+
+// The certified ones wear the ring and the laurels of the certificate.
+.certified {
+  .avatar {
+    box-shadow: 0 0 0 3px #de915b;
+  }
+
+  .portrait::before,
+  .portrait::after {
+    position: absolute;
+    top: 44px;
+    width: 34px;
+    height: 60px;
+    background-color: #de915b;
+    content: '';
+    mask: center / contain no-repeat;
+  }
+
+  .portrait::before {
+    right: calc(100% + 6px);
+    mask-image: url('/assets/uxcat/laurelWreathLeft.png');
+  }
+
+  .portrait::after {
+    left: calc(100% + 6px);
+    mask-image: url('/assets/uxcat/laurelWreathRight.png');
+  }
+}
+
+.name {
+  max-width: 100%;
+  margin-top: 12px;
+  overflow: hidden;
+  color: #28587b;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  color: #8f4fc2;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.figures {
+  display: grid;
+  align-self: stretch;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 12px 0 16px;
+  border: solid #d9d9d9;
+  border-width: 1px 0;
+}
+
+.figure {
+  display: flex;
+  // The number first to the eye, its name first to a screen reader.
+  flex-direction: column-reverse;
+  padding: 8px 0;
+
+  & + & {
+    border-left: 1px solid #d9d9d9;
+  }
+
+  dt {
+    color: #000000a6;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  dd {
+    margin: 0;
+    color: #28587b;
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 28px;
+  }
+}
+
+.open {
+  display: block;
+  box-sizing: border-box;
+  align-self: stretch;
+  border-radius: 4px;
+  background-color: #28587b;
+  color: #fff;
+  font-size: 16px;
+  line-height: 44px;
+  text-decoration: none;
+  transition:
+    background-color 150ms ease,
+    transform 150ms $ease;
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+    outline-offset: 2px;
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .open:hover {
+    background-color: #1f4763;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation-name: appear;
+  }
+
+  .instant {
+    animation: none;
+  }
+
+  .open {
+    transition: background-color 150ms ease;
+
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+:global(body.darkTheme) {
+  .card {
+    border-color: #303338;
+    background-color: #1b1e26;
+    box-shadow:
+      0 2px 6px #0000004d,
+      0 20px 48px #0009;
+  }
+
+  .avatar {
+    border-color: #1b1e26;
+  }
+
+  .name,
+  .figure dd {
+    color: #7fb3d5;
+  }
+
+  .title {
+    color: #c79be8;
+  }
+
+  .figure dt {
+    color: #dadada;
+  }
+
+  .figures,
+  .figure + .figure {
+    border-color: #303338;
+  }
+
+  .open:focus-visible {
+    outline-color: #7fb3d5;
+  }
+}

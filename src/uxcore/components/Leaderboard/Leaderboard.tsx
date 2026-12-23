@@ -1,184 +1,122 @@
-import Tooltip from '@uxcore/components/Tooltip';
-import UXCatPageTitle from '@uxcore/components/UXCatPageTitle';
-import leaderboardPlaceholder from '@uxcore/data/leaderboard';
-import useMobile from '@uxcore/hooks/useMobile';
-import { TRouter } from '@uxcore/local-types/global';
+import { getLeaderboard, getPerson } from '@uxcore/api/uxcat/leaderboard';
+import PersonAvatar from '@uxcore/components/PersonAvatar';
+import PersonCard from '@uxcore/components/PersonCard';
+import uxcatData from '@uxcore/data/uxcat';
+import usePersonCard from '@uxcore/hooks/usePersonCard';
+import type { TRouter } from '@uxcore/local-types/global';
+import type { LeaderboardRow } from '@uxcore/local-types/uxcat-types/types';
 import cn from 'classnames';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
-import React, { FC } from 'react';
+import { FC, useEffect, useState } from 'react';
 
 import styles from './Leaderboard.module.scss';
 
-type LeaderboardProps = {
-  lastUpdated?: number;
-  isLeaderboardAvailable?: boolean;
-};
-const Leaderboard: FC<LeaderboardProps> = ({
-  lastUpdated = 19,
-  isLeaderboardAvailable = false,
-}) => {
+interface LeaderboardProps {
+  accessToken?: string | null;
+}
+
+/** As many as the CMS answers with, so the page keeps its place. */
+const ROWS = 7;
+const MEDALS = ['firstPlace', 'secondPlace', 'thirdPlace'];
+
+// Nothing moves here but the card, which honours prefers-reduced-motion itself.
+const Leaderboard: FC<LeaderboardProps> = ({ accessToken }) => {
   const router = useRouter();
-  const { isMobile } = useMobile()[1];
   const { locale } = router as TRouter;
-  const langEn = locale !== 'ru';
+  const { leaderboard, rank: rankTxt, points: pointsTxt } = uxcatData[locale];
+  const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
+  const [isMissing, setIsMissing] = useState(false);
+  const { frame, card, open, hover, leave, blur, cardProps } =
+    usePersonCard<HTMLElement>('beside');
 
-  const leaderboardDummyContent = leaderboardPlaceholder.en.tableContent;
-  const leaderboardHeader = leaderboardPlaceholder.en.tableHeader;
-  const { title, info, rankingInfo, leaderboardUnavailable, noData } =
-    leaderboardPlaceholder[locale === 'ru' ? 'ru' : 'en'];
+  useEffect(() => {
+    if (!accessToken) return;
+    let isCurrent = true;
+    getLeaderboard(accessToken).then(answer => {
+      if (!isCurrent) return;
+      setRows(answer);
+      setIsMissing(!answer);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [accessToken]);
 
-  const lastUpdatedTxt = langEn
-    ? `(Last updated: ${lastUpdated} hours ago)`
-    : ` (Последнее обновление ${lastUpdated} часов назад)`;
-
-  const firstTopWinners = (ranking: number) => {
-    if (ranking === 1) {
-      return (
-        <Image
-          src={'/assets/uxcat/firstPlace.png'}
-          width={18}
-          height={18}
-          className={styles.img}
-          alt={'first place'}
-        />
-      );
-    }
-    if (ranking === 2) {
-      return (
-        <Image
-          src={'/assets/uxcat/secondPlace.png'}
-          width={18}
-          height={18}
-          className={styles.img}
-          alt={'second place'}
-        />
-      );
-    }
-    if (ranking === 3) {
-      return (
-        <Image
-          src={'/assets/uxcat/thirdPlace.png'}
-          width={18}
-          height={18}
-          className={styles.img}
-          alt={'third place'}
-        />
-      );
-    }
-  };
-
-  const negativeOrPositive = (value: string) => {
-    if (value.includes('-')) {
-      return <span className={styles.negative}>{value}</span>;
-    } else {
-      return <span className={styles.positive}>{value}</span>;
-    }
-  };
+  if (isMissing) return null;
 
   return (
-    <>
-      {!isLeaderboardAvailable && !isMobile && (
-        <div className={styles.noData}>
-          <div>
-            <Image
-              src={'/assets/uxcat/locker.png'}
-              width={64}
-              height={64}
-              alt={'locker'}
-            />
-          </div>
-          <span className={styles.noDataTxt}> {noData}</span>
-        </div>
-      )}
-      <div
-        className={cn(styles.leaderboardWrapper, {
-          [styles.leaderboardUnavailable]: !isLeaderboardAvailable,
-        })}
-      >
-        <div className={styles.mainInfo}>
-          <UXCatPageTitle title={title} />
-          {!isMobile && (
-            <>
-              <Tooltip content={info} containerClassName={styles.tooltip}>
-                <Image
-                  src={'/assets/icons/q-mark.svg'}
-                  width={15}
-                  height={15}
-                  alt={'question mark'}
-                />
-              </Tooltip>
-              <span className={styles.lastUpdate}>{lastUpdatedTxt}</span>
-            </>
-          )}
-        </div>
-        {isMobile ? (
-          <div className={styles.unavailable}>
-            <div className={styles.icon}>
-              <Image
-                src={'/assets/icons/warningSign.png'}
-                width={24}
-                height={24}
-                alt={'warning sign'}
-              />
-            </div>
-            <p className={styles.text}>{leaderboardUnavailable}</p>
-          </div>
-        ) : (
-          <div className={styles.leaderboard}>
-            <table>
-              <thead className={styles.header}>
-                <tr className={styles.headerWrapper}>
-                  {leaderboardHeader.map((item, index) => {
-                    return (
-                      <th key={index} className={styles.title}>
-                        {item === 'Quality Ratio' ? (
-                          <div className={styles.qualityRationTitle}>
-                            {item}
-                            <Tooltip content={rankingInfo}>
-                              <Image
-                                src={'/assets/icons/q-mark.svg'}
-                                width={15}
-                                height={15}
-                                alt={'question mark'}
-                              />
-                            </Tooltip>
-                          </div>
-                        ) : (
-                          item
-                        )}
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {leaderboardDummyContent.map((board, index) => (
-                  <tr className={styles.content} key={index}>
-                    <td className={styles.ranking}>{board.ranking}</td>
-                    <td className={styles.name}>
-                      {firstTopWinners(board.ranking)}
-                      <span> {board.name}</span>
-                    </td>
-                    <td className={styles.qualityRatio}>
-                      {' '}
-                      {board.qualityRatio}%
-                    </td>
-                    <td className={styles.testsTaken}>{board.testsTaken}</td>
-                    <td className={styles.awarenessPoints}>
-                      {board.awarenessPoints}
-                    </td>
-                    <td className={styles.position}>
-                      {negativeOrPositive(board.position)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+    <section
+      ref={frame}
+      className={styles.leaderboard}
+      aria-label={leaderboard}
+      aria-busy={!rows}
+    >
+      <h3 className={styles.title}>{leaderboard}</h3>
+      <div className={cn(styles.row, styles.header)}>
+        <span className={styles.rank}>{rankTxt}</span>
+        <span className={styles.points}>{pointsTxt}</span>
       </div>
-    </>
+      <ol className={styles.rows}>
+        {rows
+          ? rows.map(({ rank, username, points, picture, isMe }) => (
+              <li key={username}>
+                <Link
+                  href={`/user/${encodeURIComponent(username)}`}
+                  className={cn(styles.row, styles.person, {
+                    [styles.me]: isMe,
+                    [styles.apart]: isMe && rank === null,
+                  })}
+                  aria-current={isMe || undefined}
+                  onPointerMove={event =>
+                    hover(event, username, () => getPerson(username))
+                  }
+                  onPointerLeave={leave}
+                  onFocus={event => {
+                    if (!event.target.matches(':focus-visible')) return;
+                    open(
+                      event.currentTarget,
+                      username,
+                      () => getPerson(username),
+                      0,
+                    );
+                  }}
+                  onBlur={blur}
+                >
+                  <span className={styles.rank}>
+                    {MEDALS[rank - 1] ? (
+                      <Image
+                        src={`/assets/uxcat/${MEDALS[rank - 1]}.png`}
+                        alt={String(rank)}
+                        width={24}
+                        height={24}
+                      />
+                    ) : (
+                      (rank ?? '–')
+                    )}
+                  </span>
+                  <PersonAvatar
+                    username={username}
+                    picture={picture}
+                    size={40}
+                    className={styles.avatar}
+                  />
+                  <span className={styles.name}>{username}</span>
+                  <span className={styles.points}>{points}</span>
+                </Link>
+              </li>
+            ))
+          : Array.from({ length: ROWS }, (_, index) => (
+              <li key={index} className={cn(styles.row, styles.empty)}>
+                <span className={styles.rank} />
+                <span className={cn(styles.avatar, styles.blank)} />
+                <span className={cn(styles.blankName, styles.blank)} />
+              </li>
+            ))}
+      </ol>
+      {!!card && <PersonCard card={card} {...cardProps} />}
+    </section>
   );
 };
 

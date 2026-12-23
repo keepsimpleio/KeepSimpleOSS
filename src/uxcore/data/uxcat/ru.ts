@@ -23,7 +23,7 @@ const ru = {
   hoursTxtShort: 'ч.',
   secondsTxtShort: 'с.',
   continueTest: 'Продолжить Тест',
-  finalTestTxt: 'Финальный Тест',
+  finalTestTxt: 'Пройти Сертификацию',
   achievedOnlyTxt: 'Только полученные',
   allTxt: 'Все',
   showAchievementDropdown: 'Показать',
@@ -43,6 +43,13 @@ const ru = {
   unlockAt: 'Разблокируется на 2 уровне',
   nextUpdateIn: 'Следующее обновление через',
   certificate: 'Сертификат прохождения',
+  certifiedTitle: 'Пройдите игру. Получите сертификат.',
+  certifiedLevel: 'Просветленный',
+  previousPerson: 'Предыдущий человек',
+  nextPerson: 'Следующий человек',
+  leaderboard: 'Таблица лидеров',
+  points: 'Очки',
+  openProfile: 'Открыть профиль',
 };
 
 export default ru;

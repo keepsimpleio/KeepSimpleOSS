@@ -1,23 +1,4 @@
-import { GetServerSideProps } from 'next';
-import { useRouter } from 'next/router';
-import React, { FC, useEffect, useState } from 'react';
-
-import { TRouter } from '@uxcore/local-types/global';
-import {
-  AchievementsTypes,
-  UserTypes,
-  UXCatDataTypes,
-  uxCatLevels,
-} from '@uxcore/local-types/uxcat-types/types';
-
-import {
-  enhanceAchievementsWithGroups,
-  findAchievementListByType,
-  findLevelDetail,
-  getNotifiedAchievements,
-  isLevelMilestone,
-} from '@uxcore/lib/uxcat-helpers';
-
+import { getCertifiedPeople } from '@uxcore/api/uxcat/certified';
 import { UXCatConfigs } from '@uxcore/api/uxcat/configs';
 import { getAchievement } from '@uxcore/api/uxcat/get-achievement';
 import { getAllAchievements } from '@uxcore/api/uxcat/get-all-achievements';
@@ -25,10 +6,28 @@ import { getLevels } from '@uxcore/api/uxcat/get-levels';
 import { getNotifications } from '@uxcore/api/uxcat/get-notifications';
 import { getUserInfo } from '@uxcore/api/uxcat/users-me';
 import { getUXCatData } from '@uxcore/api/uxcat/uxcat';
-
 import SeoGenerator from '@uxcore/components/SeoGenerator';
-
 import UXCatLayout from '@uxcore/layouts/UXCatLayout';
+import {
+  enhanceAchievementsWithGroups,
+  findAchievementListByType,
+  findLevelDetail,
+  getNotifiedAchievements,
+  isLevelMilestone,
+} from '@uxcore/lib/uxcat-helpers';
+import { TRouter } from '@uxcore/local-types/global';
+import {
+  AchievementsTypes,
+  Person,
+  UserTypes,
+  UXCatDataTypes,
+  uxCatLevels,
+} from '@uxcore/local-types/uxcat-types/types';
+import { GetServerSideProps, NextApiRequest } from 'next';
+import { useRouter } from 'next/router';
+import React, { FC, useEffect, useState } from 'react';
+
+import { cookieJwt } from '@lib/session/server';
 
 type UxcatProps = {
   uxCatLevels: uxCatLevels[];
@@ -36,6 +35,8 @@ type UxcatProps = {
   seriouslyAchievement: any;
   uxcatData: UXCatDataTypes;
   killSwitcher: boolean;
+  certifiedPeople: Person[];
+  hasSession: boolean;
 };
 
 const Uxcat: FC<UxcatProps> = ({
@@ -44,6 +45,8 @@ const Uxcat: FC<UxcatProps> = ({
   allAchievements,
   uxcatData,
   killSwitcher,
+  certifiedPeople,
+  hasSession,
 }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -51,6 +54,9 @@ const Uxcat: FC<UxcatProps> = ({
   const [levelsDetails, setLevelsDetails] = useState(null);
   const [uxcatUserInfo, setUxcatUserInfo] = useState(null);
   const [accessToken, setAccessToken] = useState(null);
+  // The cookie answers until the page has read its own side of the session,
+  // so nobody sees the other kind of visitor's page first.
+  const [isSignedIn, setIsSignedIn] = useState(hasSession);
   const [loading, setLoading] = useState(false);
   const [notificationsData, setNotificationsData] = useState();
   const [notifiedAchievements, setNotifiedAchievements] = useState([]);
@@ -128,6 +134,7 @@ const Uxcat: FC<UxcatProps> = ({
   useEffect(() => {
     const token = localStorage.getItem('accessToken');
     setAccessToken(token);
+    setIsSignedIn(!!token);
   }, []);
 
   useEffect(() => {
@@ -218,6 +225,8 @@ const Uxcat: FC<UxcatProps> = ({
         disableStartTest={killSwitcher}
         pageDescription={pageDescription}
         matchingLevelDetails={matchingLevelDetails}
+        certifiedPeople={certifiedPeople}
+        isSignedIn={isSignedIn}
       />
     </>
   );
@@ -226,6 +235,7 @@ const Uxcat: FC<UxcatProps> = ({
 export default Uxcat;
 
 export const getServerSideProps: GetServerSideProps = async context => {
+  const reading = getCertifiedPeople();
   const achievementsEn = await getAllAchievements('en', 40);
   const achievementsRu = await getAllAchievements('ru', 40);
   const seriouslyAchievement = await getAchievement('SERIOUSLY', 'en');
@@ -242,6 +252,8 @@ export const getServerSideProps: GetServerSideProps = async context => {
       allAchievements,
       uxcatData,
       killSwitcher,
+      certifiedPeople: await reading,
+      hasSession: !!cookieJwt(context.req as NextApiRequest),
     },
   };
 };

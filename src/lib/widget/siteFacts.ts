@@ -35,8 +35,8 @@ const FACTS_RU = `UX Core открыт и бесплатен. Как польз�
 - На страницах AI Atlas нет ссылки на репозиторий описанного там Терминала.`;
 
 const CERTIFICATE = {
-  en: 'The UXCAT certificate is given at level 10, Enlightenment. It opens from your own profile page while you are signed in: the "Completion Certificate" line under your level.',
-  ru: 'Сертификат UXCAT выдаётся на 10-м уровне, «Просветление». Он открывается на вашей странице профиля, когда вы вошли в аккаунт: строка «Сертификат прохождения» под уровнем.',
+  en: 'The UXCAT certificate is given for passing the final test. It opens at level 10, Enlightened, with the "Pass Certification" button on your profile page. Reaching level 10 alone does not give it. After the pass the certificate opens from your own profile page while you are signed in: the "Completion Certificate" line under your level.',
+  ru: 'Сертификат UXCAT выдаётся за сданный финальный тест. Он открывается на 10-м уровне, «Просвещенный», кнопкой «Пройти Сертификацию» на вашей странице профиля. Сам по себе 10-й уровень сертификата не даёт. После сдачи сертификат открывается на вашей странице профиля, когда вы вошли в аккаунт: строка «Сертификат прохождения» под уровнем.',
 };
 
 export function siteFacts(question: string, lang: 'en' | 'ru'): string {

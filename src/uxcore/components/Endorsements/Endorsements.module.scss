@@ -1,0 +1,253 @@
+$ease: cubic-bezier(0.2, 0, 0, 1);
+
+@mixin large {
+  .quote {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .name {
+    font-size: 14px;
+  }
+
+  .about {
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+
+// Shown only at window sizes that leave it a free corner, and only as wide as
+// that corner is: see the two places at the end.
+.endorsements {
+  --width: 220px;
+
+  position: fixed;
+  bottom: 16px;
+  left: 20px;
+  z-index: 3;
+  display: none;
+  width: var(--width);
+}
+
+.narrow {
+  --width: 200px;
+}
+
+.slides {
+  display: grid;
+}
+
+// All in one cell: the longest one sets the height, so nothing moves.
+.slide {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  // The one leaving is gone before the next one comes.
+  transition:
+    opacity 200ms ease,
+    transform 0ms 200ms;
+}
+
+.shown {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 500ms ease 200ms,
+    transform 500ms $ease 200ms;
+}
+
+.quote {
+  margin: 0;
+  color: #000000d9;
+  font-size: 13px;
+  line-height: 19px;
+
+  &::before {
+    content: '“';
+  }
+
+  &::after {
+    content: '”';
+  }
+}
+
+.person {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.picture {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.words {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.name {
+  color: #28587b;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.about {
+  color: #000000a6;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.dots {
+  display: flex;
+  margin-left: -8px;
+}
+
+.dismiss {
+  height: 24px;
+  margin-left: auto;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: #000000a6;
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+  }
+}
+
+.dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+
+  &::before {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #28587b;
+    content: '';
+    opacity: 0.3;
+    transition: opacity 200ms ease;
+  }
+
+  &[aria-current='true']::before {
+    opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+    outline-offset: -2px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dot:hover::before {
+    opacity: 0.7;
+  }
+
+  .dot[aria-current='true']:hover::before {
+    opacity: 1;
+  }
+
+  .dismiss:hover {
+    text-decoration: underline;
+  }
+}
+
+// The labels of the diagram start where the window lets them. It is drawn at
+// 80% on screens denser than 1x, which is why those have room earlier. English
+// labels are the shortest.
+@media (min-width: 1360px) and (min-height: 640px) and (min-resolution: 1.01dppx),
+  (min-width: 1800px) and (min-height: 640px) {
+  .diagram {
+    display: block;
+  }
+}
+
+@media (min-width: 1700px) and (min-resolution: 1.01dppx), (min-width: 1900px) {
+  .diagram {
+    --width: 300px;
+
+    @include large;
+  }
+
+  .narrow {
+    --width: 260px;
+  }
+}
+
+// The column is 900px wide and centred: the margin beside it holds the block
+// with 20px on either side, a scrollbar counted in.
+@media (min-width: 1440px) and (min-height: 640px) {
+  .column {
+    display: block;
+  }
+}
+
+@media (min-width: 1600px) {
+  .column {
+    --width: 300px;
+
+    @include large;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide,
+  .shown {
+    transform: none;
+    transition: opacity 200ms ease;
+  }
+}
+
+:global(body.darkTheme) {
+  .quote {
+    color: #dadada;
+  }
+
+  .name {
+    color: #7fb3d5;
+  }
+
+  .about,
+  .dismiss {
+    color: #dadadac7;
+  }
+
+  .dot::before {
+    background-color: #7fb3d5;
+  }
+
+  .dot:focus-visible,
+  .dismiss:focus-visible {
+    outline-color: #7fb3d5;
+  }
+}

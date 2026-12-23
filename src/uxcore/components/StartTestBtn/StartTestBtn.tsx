@@ -1,11 +1,8 @@
+import Button from '@uxcore/components/Button';
+import uxcatData from '@uxcore/data/uxcat';
+import { TRouter } from '@uxcore/local-types/global';
 import { useRouter } from 'next/router';
 import { FC, useEffect, useState } from 'react';
-
-import { TRouter } from '@uxcore/local-types/global';
-
-import uxcatData from '@uxcore/data/uxcat';
-
-import Button from '@uxcore/components/Button';
 
 type StartTestBtnProps = {
   ongoingTest: boolean;
@@ -100,7 +97,9 @@ const StartTestBtn: FC<StartTestBtnProps> = ({
     case isFinalTestInProgress && isRegularTestBtn:
       buttonTxt = startBtn;
       break;
-    case finalTestPermission && !!nextTestTime:
+    // The server keeps the last date after the wait is over, so only a running
+    // countdown may replace the final test's own name.
+    case finalTestPermission && !!nextTestTime && nextTest !== startBtn:
       buttonTxt = nextTest;
       break;
     case finalTestPermission:

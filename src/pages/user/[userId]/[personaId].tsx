@@ -1,4 +1,5 @@
 import { getStrapiBiases } from '@uxcore/api/biases';
+import { getEndorsements } from '@uxcore/api/endorsements';
 import { getUXCPSeo } from '@uxcore/api/mainPageSeo';
 import { getPersona } from '@uxcore/api/personas';
 import { getStrapiQuestions } from '@uxcore/api/questions';
@@ -8,6 +9,7 @@ import Spinner from '@uxcore/components/Spinner';
 import pageNotFoundData from '@uxcore/data/404';
 import UXCPLayout from '@uxcore/layouts/UXCPLayout';
 import type {
+  Endorsement,
   QuestionType,
   StrapiBiasType,
   TagType,
@@ -25,6 +27,7 @@ interface UXCPProps {
   tags: TagType[];
   seo: { en: any; ru: any };
   singlePersona: any;
+  endorsements: Endorsement[];
 }
 
 const PersonaId: FC<UXCPProps> = ({
@@ -33,6 +36,7 @@ const PersonaId: FC<UXCPProps> = ({
   singlePersona,
   tags,
   seo,
+  endorsements,
 }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -97,6 +101,7 @@ const PersonaId: FC<UXCPProps> = ({
           isSinglePersona
           existingPersonaName={existingPersonaName}
           personaDecisionTable={personaDecisionTable}
+          endorsements={endorsements}
         />
       </Fragment>
       <Spinner />
@@ -106,8 +111,11 @@ const PersonaId: FC<UXCPProps> = ({
 
 export const getServerSideProps: GetServerSideProps = async context => {
   const tags = getTags();
-  const questions = await getStrapiQuestions();
-  const biases = await getStrapiBiases();
+  const [questions, biases, endorsements] = await Promise.all([
+    getStrapiQuestions(),
+    getStrapiBiases(),
+    getEndorsements(context.locale),
+  ]);
   // Without them the table draws empty, and an owner who saves it then would
   // write the empty table over their persona.
   if (!biases?.[context.locale]?.length) {
@@ -133,6 +141,7 @@ export const getServerSideProps: GetServerSideProps = async context => {
       tags,
       seo: mainSeo,
       singlePersona,
+      endorsements,
     },
   };
 };

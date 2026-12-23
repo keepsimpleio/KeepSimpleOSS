@@ -52,12 +52,6 @@
       margin-bottom: 32px;
       line-height: 150%;
     }
-
-    .leaderboard {
-      margin-top: 32px;
-      margin-bottom: 62px;
-      position: relative;
-    }
   }
 }
 
@@ -94,9 +88,6 @@
         font-size: 16px;
         padding-top: unset;
       }
-      .leaderboard {
-        margin-bottom: unset;
-      }
 
       .accordion {
         margin-bottom: 16px;
@@ -105,8 +96,7 @@
 
     // Full-bleed: counter the .content 8px side margins exactly; -14px was
     // overshooting and clipped the card 6px past the left screen edge.
-    .content > .userProfile,
-    .leaderboard {
+    .content > .userProfile {
       margin: 0 -8px;
       width: auto;
     }

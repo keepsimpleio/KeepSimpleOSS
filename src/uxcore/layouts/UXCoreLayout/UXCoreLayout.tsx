@@ -6,6 +6,7 @@ import { OffSecIcon, OffSecIconGrey } from '@uxcore/assets/icons/OffSecIcon';
 import { PMIcon } from '@uxcore/assets/icons/PMIcon';
 import { PMIconGrey } from '@uxcore/assets/icons/PMIconGrey';
 import Search from '@uxcore/components/_biases/Search';
+import Endorsements from '@uxcore/components/Endorsements';
 import Logos from '@uxcore/components/Logos';
 import Spinner from '@uxcore/components/Spinner';
 import ToolFooter from '@uxcore/components/ToolFooter';
@@ -62,6 +63,7 @@ const MobileView = dynamic(
 
 const UXCoreLayout: FC<UXCoreLayoutProps> = ({
   strapiBiases,
+  endorsements,
   isOpen,
   biasSelected,
   openPodcast,
@@ -246,6 +248,7 @@ const UXCoreLayout: FC<UXCoreLayoutProps> = ({
                 )}
 
                 <Logos className={styles.Logos} />
+                <Endorsements endorsements={endorsements} beside="diagram" />
               </>
             )}
             {!isCoreView && (

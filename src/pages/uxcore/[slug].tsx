@@ -1,4 +1,5 @@
 import { getStrapiBiases } from '@uxcore/api/biases';
+import { getEndorsements } from '@uxcore/api/endorsements';
 import { getStrapiQuestions } from '@uxcore/api/questions';
 import { getTags } from '@uxcore/api/tags';
 import SeoGenerator from '@uxcore/components/SeoGenerator';
@@ -13,6 +14,7 @@ import {
 import { isOffsecEnabled } from '@uxcore/lib/offsec';
 import { getUXCoreTextPaths } from '@uxcore/lib/paths';
 import type {
+  Endorsement,
   QuestionType,
   StrapiBiasType,
   TagType,
@@ -31,6 +33,7 @@ interface UXCoreProps {
   languageSwitchSlugs: Record<string, string>;
   biases: Record<string, StrapiBiasType[]>;
   uxcgLocalizedData: Record<string, QuestionType[]>;
+  endorsements: Endorsement[];
 }
 
 const UXCoreIds: FC<UXCoreProps> = ({
@@ -40,6 +43,7 @@ const UXCoreIds: FC<UXCoreProps> = ({
   languageSwitchSlugs,
   biases,
   uxcgLocalizedData,
+  endorsements,
 }) => {
   const [activeBiasNumber, setActiveBiasNumber] = useState<number>(null);
   const [, setIsModalClosed] = useState<boolean>(true);
@@ -183,6 +187,7 @@ const UXCoreIds: FC<UXCoreProps> = ({
       {biases[locale] ? (
         <UXCoreLayout
           strapiBiases={biases[locale]}
+          endorsements={endorsements}
           isOpen={!!currentActiveBias.number}
           biasSelected={!!activeBiasNumber}
           blockLanguageSwitcher
@@ -229,9 +234,10 @@ export const getStaticProps: GetStaticProps = async ({ params, locale }) => {
 
   const [number] = slug.split('-');
 
-  const [strapiBiases, strapiQuestions] = await Promise.all([
+  const [strapiBiases, strapiQuestions, endorsements] = await Promise.all([
     getStrapiBiases(),
     getStrapiQuestions(),
+    getEndorsements(locale),
   ]);
   const biases = mergeBiasesLocalization(
     strapiBiases.en,
@@ -268,6 +274,7 @@ export const getStaticProps: GetStaticProps = async ({ params, locale }) => {
       uxcgLocalizedData: {
         [locale]: strapiQuestions[locale as 'en' | 'ru' | 'hy'] ?? [],
       },
+      endorsements,
     },
     revalidate: 5,
   };
