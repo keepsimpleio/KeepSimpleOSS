@@ -47,6 +47,10 @@ const ru = {
   certifiedLevel: 'Просветленный',
   previousPerson: 'Предыдущий человек',
   nextPerson: 'Следующий человек',
+  leaderboard: 'Таблица лидеров',
+  points: 'Очки',
+  certifiedOn: 'Сертификат получен',
+  openProfile: 'Открыть профиль',
 };
 
 export default ru;

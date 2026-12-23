@@ -18,14 +18,16 @@ import {
 import { TRouter } from '@uxcore/local-types/global';
 import {
   AchievementsTypes,
-  CertifiedPerson,
+  Person,
   UserTypes,
   UXCatDataTypes,
   uxCatLevels,
 } from '@uxcore/local-types/uxcat-types/types';
-import { GetServerSideProps } from 'next';
+import { GetServerSideProps, NextApiRequest } from 'next';
 import { useRouter } from 'next/router';
 import React, { FC, useEffect, useState } from 'react';
+
+import { cookieJwt } from '@lib/session/server';
 
 type UxcatProps = {
   uxCatLevels: uxCatLevels[];
@@ -33,7 +35,8 @@ type UxcatProps = {
   seriouslyAchievement: any;
   uxcatData: UXCatDataTypes;
   killSwitcher: boolean;
-  certifiedPeople: CertifiedPerson[];
+  certifiedPeople: Person[];
+  hasSession: boolean;
 };
 
 const Uxcat: FC<UxcatProps> = ({
@@ -43,6 +46,7 @@ const Uxcat: FC<UxcatProps> = ({
   uxcatData,
   killSwitcher,
   certifiedPeople,
+  hasSession,
 }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -50,6 +54,9 @@ const Uxcat: FC<UxcatProps> = ({
   const [levelsDetails, setLevelsDetails] = useState(null);
   const [uxcatUserInfo, setUxcatUserInfo] = useState(null);
   const [accessToken, setAccessToken] = useState(null);
+  // The cookie answers until the page has read its own side of the session,
+  // so nobody sees the other kind of visitor's page first.
+  const [isSignedIn, setIsSignedIn] = useState(hasSession);
   const [loading, setLoading] = useState(false);
   const [notificationsData, setNotificationsData] = useState();
   const [notifiedAchievements, setNotifiedAchievements] = useState([]);
@@ -127,6 +134,7 @@ const Uxcat: FC<UxcatProps> = ({
   useEffect(() => {
     const token = localStorage.getItem('accessToken');
     setAccessToken(token);
+    setIsSignedIn(!!token);
   }, []);
 
   useEffect(() => {
@@ -218,6 +226,7 @@ const Uxcat: FC<UxcatProps> = ({
         pageDescription={pageDescription}
         matchingLevelDetails={matchingLevelDetails}
         certifiedPeople={certifiedPeople}
+        isSignedIn={isSignedIn}
       />
     </>
   );
@@ -244,6 +253,7 @@ export const getServerSideProps: GetServerSideProps = async context => {
       uxcatData,
       killSwitcher,
       certifiedPeople: await reading,
+      hasSession: !!cookieJwt(context.req as NextApiRequest),
     },
   };
 };

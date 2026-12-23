@@ -6,6 +6,7 @@ import CompletionBar from '@uxcore/components/CompletionBar';
 import ContentParser from '@uxcore/components/ContentParser';
 import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
 import GenderModal from '@uxcore/components/GenderModal';
+import Leaderboard from '@uxcore/components/Leaderboard';
 import Toasts from '@uxcore/components/Toasts';
 import UserProfile from '@uxcore/components/UserProfile';
 import UXCatFooter from '@uxcore/components/UXCatFooter';
@@ -14,8 +15,8 @@ import useKonamiCode from '@uxcore/hooks/useKonamiCode';
 import { isLevelMilestone } from '@uxcore/lib/uxcat-helpers';
 import type { TRouter } from '@uxcore/local-types/global';
 import {
-  CertifiedPerson,
   LevelDetailsTypes,
+  Person,
   userLevels,
   UserTypes,
   uxCatLevels,
@@ -53,7 +54,8 @@ type UXCGLayoutProps = {
   userDetails?: UserTypes;
   matchingLevelDetails?: LevelDetailsTypes;
   isTestUser?: boolean;
-  certifiedPeople?: CertifiedPerson[];
+  certifiedPeople?: Person[];
+  isSignedIn?: boolean;
 };
 
 const UXCatLayout: FC<UXCGLayoutProps> = ({
@@ -81,6 +83,7 @@ const UXCatLayout: FC<UXCGLayoutProps> = ({
   pageDescription,
   matchingLevelDetails,
   certifiedPeople,
+  isSignedIn,
 }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -232,6 +235,13 @@ const UXCatLayout: FC<UXCGLayoutProps> = ({
           >
             <ContentParser data={rules} />
           </Accordion>
+          {isSignedIn ? (
+            <Leaderboard accessToken={accessToken} />
+          ) : (
+            !!certifiedPeople?.length && (
+              <CertifiedCarousel people={certifiedPeople} />
+            )
+          )}
           <div className={styles.userProfile}>
             {userDataLoaded ? (
               <UserProfile
@@ -278,9 +288,6 @@ const UXCatLayout: FC<UXCGLayoutProps> = ({
             uxCatLevels={uxCatLevels}
             codeIsActivated={codeIsActivated}
           />
-          {!!certifiedPeople?.length && (
-            <CertifiedCarousel people={certifiedPeople} />
-          )}
           <AchievementContainer
             openLoginModal={openLoginModal}
             isLoggedIn={!!accessToken}
@@ -292,10 +299,6 @@ const UXCatLayout: FC<UXCGLayoutProps> = ({
             codeIsActivated={codeIsActivated}
             activatedDuration={activatedDuration}
           />
-          {/*Temporarily hidden*/}
-          {/*<div className={styles.leaderboard}>*/}
-          {/*  <Leaderboard />*/}
-          {/*</div>*/}
           <UXCatFooter />
         </div>
       </section>

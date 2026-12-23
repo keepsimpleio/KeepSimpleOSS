@@ -1,201 +1,193 @@
-.noData {
-  position: absolute;
-  z-index: 44;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  gap: 30px;
-
-  .noDataTxt {
-    font-size: 24px;
-  }
-}
-
-.unavailable {
-  background: #ebeef7;
-  width: auto;
-  height: 135px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 0 45px 0 45px;
-
-  .text {
-    font-weight: 600;
-    font-size: 14px;
-  }
-}
-
-.leaderboardWrapper {
+.leaderboard {
   position: relative;
-  width: 100%;
-  z-index: 3;
-  padding-bottom: 37px;
-
-  .leaderboard {
-    width: 100%;
-    box-shadow:
-      0px 8px 17px 0px rgba(0, 0, 0, 0.05),
-      0px 30px 30px 0px rgba(0, 0, 0, 0.04),
-      0px 68px 41px 0px rgba(0, 0, 0, 0.03),
-      0px 122px 49px 0px rgba(0, 0, 0, 0.01),
-      0px 190px 53px 0px rgba(0, 0, 0, 0);
-    border-radius: 14px;
-    position: relative;
-    z-index: 4;
-    background: white;
-
-    table {
-      border-collapse: collapse;
-      width: 100%;
-      font-size: 14px;
-
-      &:before,
-      &:after {
-        content: '';
-        position: absolute;
-        width: 113px;
-        z-index: 666;
-        background-repeat: no-repeat;
-        background-size: cover;
-        height: 200px;
-      }
-
-      &:before {
-        background-image: url(/assets/uxcat/laurelWreathLeft.png);
-        left: -20%;
-        bottom: 20%;
-      }
-
-      &:after {
-        background-image: url(/assets/uxcat/laurelWreathRight.png);
-        right: -20%;
-        bottom: 20%;
-      }
-    }
-
-    .headerWrapper th:first-child {
-      border-top-left-radius: 14px;
-    }
-
-    .headerWrapper th:last-child {
-      border-top-right-radius: 14px;
-    }
-
-    .header {
-      background: #6a67da;
-      color: #fff;
-
-      .headerWrapper {
-        .title {
-          padding: 9px;
-          text-align: justify;
-
-          &:first-child {
-            padding: 9px 9px 9px 16px;
-          }
-
-          .qualityRationTitle {
-            display: flex;
-            gap: 6px;
-          }
-        }
-      }
-    }
-
-    .content {
-      .ranking {
-        padding: 9px 9px 9px 16px;
-      }
-
-      .name {
-        display: flex;
-        align-items: center;
-      }
-
-      .awarenessPoints {
-        font-weight: bold;
-      }
-
-      td {
-        padding: 9px;
-        border-bottom: 1px solid #f1f1f1;
-        cursor: pointer;
-      }
-    }
-
-    .negative {
-      color: #d3666d;
-    }
-
-    .positive {
-      color: #77a34b;
-    }
-  }
-
-  &::before {
-    content: '';
-    position: absolute;
-    background-color: #ebeef7;
-    width: 100vw;
-    margin-left: calc(-50vw + 50%);
-    max-width: 100vw;
-    box-sizing: border-box;
-    overflow-x: hidden;
-    height: 100%;
-    z-index: 2;
-  }
+  box-sizing: border-box;
+  margin-bottom: 32px;
+  padding: 32px 0 8px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  background-color: #fff;
 }
 
-.leaderboardUnavailable {
-  &::before {
-    background: rgba(255, 255, 255, 0.75);
-    backdrop-filter: blur(4px);
-    z-index: 6;
-  }
+.title {
+  margin: 0 0 16px;
+  color: #28587b;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 32px;
+  text-align: center;
 }
 
-.mainInfo {
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
   display: flex;
-  align-items: baseline;
-  position: relative;
-  z-index: 4;
-  padding-left: 15px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 24px;
+  border-top: 1px solid #ebebeb;
+}
 
-  .title {
-    color: #000000a6;
-    padding-right: 6px;
+.header {
+  justify-content: space-between;
+  height: 32px;
+  border-top: none;
+  color: #000000a6;
+  font-size: 14px;
+
+  .rank,
+  .points {
+    width: auto;
+    color: inherit;
+    font-size: inherit;
+    font-weight: 400;
+  }
+}
+
+.person {
+  color: #28587b;
+  text-decoration: none;
+  transition: background-color 150ms ease;
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+    outline-offset: -2px;
+  }
+}
+
+.rank {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.avatar {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.points {
+  flex: none;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.me {
+  background-color: #de915b29;
+  box-shadow: inset 4px 0 0 #de915b;
+
+  .rank,
+  .name {
+    font-weight: 700;
+  }
+}
+
+// Somebody without a place stands under the leaders, not next to them.
+.apart {
+  border-top: 2px dashed #de915b;
+}
+
+.blank {
+  background-color: #e4e9ef;
+}
+
+.empty .avatar {
+  flex: none;
+  border-radius: 50%;
+}
+
+.blankName {
+  width: 160px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .person:hover {
+    background-color: #28587b14;
   }
 
-  .lastUpdate {
-    padding-left: 14px;
-    font-size: 16px;
-    color: #8a8a8a;
+  .me:hover {
+    background-color: #de915b3d;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .person {
+    transition: none;
   }
 }
 
 @media (max-width: 800px) {
-  .unavailable {
-    width: 100vw;
-    max-width: unset;
-    padding: unset;
+  .leaderboard {
+    margin-bottom: 16px;
+    padding: 24px 0 4px;
   }
 
-  .mainInfo {
-    .title {
-      padding-left: 12px;
-    }
+  .title {
+    margin-bottom: 8px;
+    font-size: 20px;
+    line-height: 28px;
   }
 
-  .leaderboardWrapper {
-    &::before {
-      content: unset;
-    }
+  .row {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .rank {
+    width: 36px;
+  }
+}
+
+:global(body.darkTheme) {
+  .leaderboard {
+    border-color: #303338;
+    background-color: #1b1e26;
+  }
+
+  .title,
+  .person {
+    color: #7fb3d5;
+  }
+
+  .header {
+    color: #dadada;
+  }
+
+  .row {
+    border-color: #303338;
+  }
+
+  .apart {
+    border-color: #de915b;
+  }
+
+  .person:focus-visible {
+    outline-color: #7fb3d5;
+  }
+
+  .blank {
+    background-color: #303338;
   }
 }

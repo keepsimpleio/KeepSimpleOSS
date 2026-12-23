@@ -1,42 +1,21 @@
-import { UxCatRoute } from '@uxcore/api/uxcat/configs';
+import { readPerson } from '@uxcore/api/uxcat/person';
 import certified from '@uxcore/data/uxcat/certified';
-import type { CertifiedPerson } from '@uxcore/local-types/uxcat-types/types';
+import type { Person } from '@uxcore/local-types/uxcat-types/types';
 
 const FRESH_MS = 10 * 60_000;
 const RETRY_MS = 60_000;
-const TIMEOUT_MS = 2500;
 /** Level 10 opens the final test, a passed one gives level 11. */
 const CERTIFIED_LEVEL = 11;
 
-let people: CertifiedPerson[] = [];
+let people: Person[] = [];
 let readAgainAt = 0;
 let reading: Promise<void> | null = null;
 
-const readPerson = async (
-  username: string,
-): Promise<CertifiedPerson | null> => {
-  try {
-    const response = await fetch(
-      `${UxCatRoute}users/${encodeURIComponent(username)}`,
-      { signal: AbortSignal.timeout(TIMEOUT_MS) },
-    );
-    if (!response.ok) return null;
-    const user = await response.json();
-    if (!(user?.level >= CERTIFIED_LEVEL)) return null;
-    return {
-      username: user.username,
-      title: user.title || '',
-      level: user.level,
-      picture: user.picture || '',
-    };
-  } catch {
-    return null;
-  }
-};
-
 const read = async (): Promise<void> => {
-  const answers = await Promise.all(certified.map(readPerson));
-  const found = answers.filter(Boolean);
+  const answers = await Promise.all(
+    certified.map(username => readPerson(username).catch(() => null)),
+  );
+  const found = answers.filter(person => person?.level >= CERTIFIED_LEVEL);
   // A bad minute of the service must not shorten the list already held.
   if (found.length >= people.length) people = found;
   readAgainAt =
@@ -45,7 +24,7 @@ const read = async (): Promise<void> => {
 
 /** Only the first visitor after a start waits; later ones get the list held
  * while a new one is read. Empty when nobody could be read. */
-export const getCertifiedPeople = async (): Promise<CertifiedPerson[]> => {
+export const getCertifiedPeople = async (): Promise<Person[]> => {
   if (Date.now() >= readAgainAt && !reading) {
     reading = read().finally(() => {
       reading = null;

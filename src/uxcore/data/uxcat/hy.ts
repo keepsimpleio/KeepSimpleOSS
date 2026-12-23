@@ -44,6 +44,10 @@ The test is free, as everything around here, always.`,
   certifiedLevel: 'Enlightened',
   previousPerson: 'Նախորդ մարդը',
   nextPerson: 'Հաջորդ մարդը',
+  leaderboard: 'Առաջատարներ',
+  points: 'Points',
+  certifiedOn: 'Սերտիֆիկացված է',
+  openProfile: 'Բացել պրոֆիլը',
 };
 
 export default hy;

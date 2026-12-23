@@ -44,6 +44,10 @@ The test is free, as everything around here, always.`,
   certifiedLevel: 'Enlightened',
   previousPerson: 'Previous person',
   nextPerson: 'Next person',
+  leaderboard: 'Leaderboard',
+  points: 'Points',
+  certifiedOn: 'Certified',
+  openProfile: 'Open profile',
 };
 
 export default en;
