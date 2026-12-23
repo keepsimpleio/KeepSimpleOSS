@@ -146,3 +146,10 @@ export type SuggestedQuestionType = QuestionType & {
   relevancyTitle: 'high' | 'medium' | 'low';
   percentOfAppearing: number;
 };
+
+export type Endorsement = {
+  name: string;
+  quote: string;
+  about: string;
+  picture: string;
+};

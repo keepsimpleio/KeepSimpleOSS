@@ -1,0 +1,203 @@
+$ease: cubic-bezier(0.2, 0, 0, 1);
+
+// The labels of the diagram start where the window lets them, so the block
+// shows only at sizes that leave it a free corner, and only as wide as that
+// corner is. The diagram is drawn at 80% on screens denser than 1x, which is
+// why those have room earlier. English labels are the shortest.
+.endorsements {
+  --width: 220px;
+
+  position: fixed;
+  bottom: 16px;
+  left: 20px;
+  z-index: 3;
+  display: none;
+  width: var(--width);
+}
+
+.narrow {
+  --width: 200px;
+}
+
+.slides {
+  display: grid;
+}
+
+// All in one cell: the longest one sets the height, so nothing moves.
+.slide {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  // The one leaving is gone before the next one comes.
+  transition:
+    opacity 200ms ease,
+    transform 0ms 200ms;
+}
+
+.shown {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 500ms ease 200ms,
+    transform 500ms $ease 200ms;
+}
+
+.quote {
+  margin: 0;
+  color: #000000d9;
+  font-size: 13px;
+  line-height: 19px;
+
+  &::before {
+    content: '“';
+  }
+
+  &::after {
+    content: '”';
+  }
+}
+
+.person {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.picture {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.words {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.name {
+  color: #28587b;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.about {
+  color: #000000a6;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.dots {
+  display: flex;
+  margin: 4px 0 0 -8px;
+}
+
+.dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+
+  &::before {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #28587b;
+    content: '';
+    opacity: 0.3;
+    transition: opacity 200ms ease;
+  }
+
+  &[aria-current='true']::before {
+    opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #28587b;
+    outline-offset: -2px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dot:hover::before {
+    opacity: 0.7;
+  }
+
+  .dot[aria-current='true']:hover::before {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 1360px) and (min-height: 640px) and (min-resolution: 1.01dppx),
+  (min-width: 1800px) and (min-height: 640px) {
+  .endorsements {
+    display: block;
+  }
+}
+
+@media (min-width: 1700px) and (min-resolution: 1.01dppx), (min-width: 1900px) {
+  .endorsements {
+    --width: 300px;
+  }
+
+  .narrow {
+    --width: 260px;
+  }
+
+  .quote {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .name {
+    font-size: 14px;
+  }
+
+  .about {
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide,
+  .shown {
+    transform: none;
+    transition: opacity 200ms ease;
+  }
+}
+
+:global(body.darkTheme) {
+  .quote {
+    color: #dadada;
+  }
+
+  .name {
+    color: #7fb3d5;
+  }
+
+  .about {
+    color: #dadadac7;
+  }
+
+  .dot::before {
+    background-color: #7fb3d5;
+  }
+
+  .dot:focus-visible {
+    outline-color: #7fb3d5;
+  }
+}
