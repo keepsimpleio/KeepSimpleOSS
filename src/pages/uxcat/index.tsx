@@ -1,23 +1,4 @@
-import { GetServerSideProps } from 'next';
-import { useRouter } from 'next/router';
-import React, { FC, useEffect, useState } from 'react';
-
-import { TRouter } from '@uxcore/local-types/global';
-import {
-  AchievementsTypes,
-  UserTypes,
-  UXCatDataTypes,
-  uxCatLevels,
-} from '@uxcore/local-types/uxcat-types/types';
-
-import {
-  enhanceAchievementsWithGroups,
-  findAchievementListByType,
-  findLevelDetail,
-  getNotifiedAchievements,
-  isLevelMilestone,
-} from '@uxcore/lib/uxcat-helpers';
-
+import { getCertifiedPeople } from '@uxcore/api/uxcat/certified';
 import { UXCatConfigs } from '@uxcore/api/uxcat/configs';
 import { getAchievement } from '@uxcore/api/uxcat/get-achievement';
 import { getAllAchievements } from '@uxcore/api/uxcat/get-all-achievements';
@@ -25,10 +6,26 @@ import { getLevels } from '@uxcore/api/uxcat/get-levels';
 import { getNotifications } from '@uxcore/api/uxcat/get-notifications';
 import { getUserInfo } from '@uxcore/api/uxcat/users-me';
 import { getUXCatData } from '@uxcore/api/uxcat/uxcat';
-
 import SeoGenerator from '@uxcore/components/SeoGenerator';
-
 import UXCatLayout from '@uxcore/layouts/UXCatLayout';
+import {
+  enhanceAchievementsWithGroups,
+  findAchievementListByType,
+  findLevelDetail,
+  getNotifiedAchievements,
+  isLevelMilestone,
+} from '@uxcore/lib/uxcat-helpers';
+import { TRouter } from '@uxcore/local-types/global';
+import {
+  AchievementsTypes,
+  CertifiedPerson,
+  UserTypes,
+  UXCatDataTypes,
+  uxCatLevels,
+} from '@uxcore/local-types/uxcat-types/types';
+import { GetServerSideProps } from 'next';
+import { useRouter } from 'next/router';
+import React, { FC, useEffect, useState } from 'react';
 
 type UxcatProps = {
   uxCatLevels: uxCatLevels[];
@@ -36,6 +33,7 @@ type UxcatProps = {
   seriouslyAchievement: any;
   uxcatData: UXCatDataTypes;
   killSwitcher: boolean;
+  certifiedPeople: CertifiedPerson[];
 };
 
 const Uxcat: FC<UxcatProps> = ({
@@ -44,6 +42,7 @@ const Uxcat: FC<UxcatProps> = ({
   allAchievements,
   uxcatData,
   killSwitcher,
+  certifiedPeople,
 }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -218,6 +217,7 @@ const Uxcat: FC<UxcatProps> = ({
         disableStartTest={killSwitcher}
         pageDescription={pageDescription}
         matchingLevelDetails={matchingLevelDetails}
+        certifiedPeople={certifiedPeople}
       />
     </>
   );
@@ -226,6 +226,7 @@ const Uxcat: FC<UxcatProps> = ({
 export default Uxcat;
 
 export const getServerSideProps: GetServerSideProps = async context => {
+  const reading = getCertifiedPeople();
   const achievementsEn = await getAllAchievements('en', 40);
   const achievementsRu = await getAllAchievements('ru', 40);
   const seriouslyAchievement = await getAchievement('SERIOUSLY', 'en');
@@ -242,6 +243,7 @@ export const getServerSideProps: GetServerSideProps = async context => {
       allAchievements,
       uxcatData,
       killSwitcher,
+      certifiedPeople: await reading,
     },
   };
 };

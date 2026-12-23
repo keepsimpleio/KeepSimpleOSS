@@ -40,6 +40,10 @@ The test is free, as everything around here, always.`,
   unlockAt: 'Unlock at level 2',
   nextUpdateIn: 'Next update in',
   certificate: 'Completion Certificate',
+  certifiedTitle: 'Հաղթիր խաղում։ Ստացիր սերտիֆիկատ։',
+  certifiedLevel: 'Enlightened',
+  previousPerson: 'Նախորդ մարդը',
+  nextPerson: 'Հաջորդ մարդը',
 };
 
 export default hy;

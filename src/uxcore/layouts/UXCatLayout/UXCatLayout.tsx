@@ -1,6 +1,7 @@
 import LogInModal from '@uxcore/components/_uxcp/LogInModal';
 import Accordion from '@uxcore/components/Accordion';
 import AchievementContainer from '@uxcore/components/AchievementContainer';
+import CertifiedCarousel from '@uxcore/components/CertifiedCarousel';
 import CompletionBar from '@uxcore/components/CompletionBar';
 import ContentParser from '@uxcore/components/ContentParser';
 import { GlobalContext } from '@uxcore/components/Context/GlobalContext';
@@ -13,6 +14,7 @@ import useKonamiCode from '@uxcore/hooks/useKonamiCode';
 import { isLevelMilestone } from '@uxcore/lib/uxcat-helpers';
 import type { TRouter } from '@uxcore/local-types/global';
 import {
+  CertifiedPerson,
   LevelDetailsTypes,
   userLevels,
   UserTypes,
@@ -51,6 +53,7 @@ type UXCGLayoutProps = {
   userDetails?: UserTypes;
   matchingLevelDetails?: LevelDetailsTypes;
   isTestUser?: boolean;
+  certifiedPeople?: CertifiedPerson[];
 };
 
 const UXCatLayout: FC<UXCGLayoutProps> = ({
@@ -77,6 +80,7 @@ const UXCatLayout: FC<UXCGLayoutProps> = ({
   disableStartTest,
   pageDescription,
   matchingLevelDetails,
+  certifiedPeople,
 }) => {
   const router = useRouter();
   const { locale } = router as TRouter;
@@ -274,6 +278,9 @@ const UXCatLayout: FC<UXCGLayoutProps> = ({
             uxCatLevels={uxCatLevels}
             codeIsActivated={codeIsActivated}
           />
+          {!!certifiedPeople?.length && (
+            <CertifiedCarousel people={certifiedPeople} />
+          )}
           <AchievementContainer
             openLoginModal={openLoginModal}
             isLoggedIn={!!accessToken}

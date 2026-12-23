@@ -43,6 +43,10 @@ const ru = {
   unlockAt: 'Разблокируется на 2 уровне',
   nextUpdateIn: 'Следующее обновление через',
   certificate: 'Сертификат прохождения',
+  certifiedTitle: 'Пройдите игру. Получите сертификат.',
+  certifiedLevel: 'Просветленный',
+  previousPerson: 'Предыдущий человек',
+  nextPerson: 'Следующий человек',
 };
 
 export default ru;

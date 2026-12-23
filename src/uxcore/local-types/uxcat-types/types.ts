@@ -176,3 +176,10 @@ export type UXCatDataTypes = {
   keywords: string;
   updatedAt?: string;
 };
+
+export type CertifiedPerson = {
+  username: string;
+  title: string;
+  level: number;
+  picture: string;
+};

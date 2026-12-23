@@ -40,6 +40,10 @@ The test is free, as everything around here, always.`,
   unlockAt: 'Unlock at level 2',
   nextUpdateIn: 'Next update in',
   certificate: 'Completion Certificate',
+  certifiedTitle: 'Win the game. Get certified.',
+  certifiedLevel: 'Enlightened',
+  previousPerson: 'Previous person',
+  nextPerson: 'Next person',
 };
 
 export default en;
