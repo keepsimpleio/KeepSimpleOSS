@@ -8,6 +8,12 @@
   justify-content: center;
   animation: modalFadeIn 180ms ease-out;
 
+  // Standing where the server already drew the window: nothing to fade in.
+  &.arrived,
+  &.arrived .content {
+    animation: none;
+  }
+
   &.closing {
     animation: modalFadeOut 180ms ease-in forwards;
 

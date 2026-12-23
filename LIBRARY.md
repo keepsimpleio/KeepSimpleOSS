@@ -554,9 +554,11 @@ the owner's own view arrives without the shelves blinking out.
   image, and a `Book`, `VideoObject` or `AudioObject` entry whose `review`
   holds the note and the rating. Before this, 165 addresses answered with the
   library's own title and picture, which reads as one page repeated.
-- A dialog cannot be server-rendered: `Modal` returns null where there is no
-  document, and the browser opens it on arrival. Any new portal follows that
-  rule or it takes the whole response down at an object's address.
+- A dialog cannot be server-rendered, nor drawn while React takes over the
+  server's HTML: a portal in that pass does not match, and React throws the
+  page away and builds it again. `Modal` returns null where there is no
+  document, and a dialog that opens from the address also waits for
+  `useIsLive`. Any new portal follows both rules.
 - `/library-sitemap.xml` lists the libraries offered to search and every object
   on a public shelf of one. Strapi's own sitemap plugin does not know these
   URLs: on 2026-09-10 not one of them was in it. `public/robots.txt` names both
@@ -586,19 +588,22 @@ Authorized by Wolf on 2026-12-22: his library is the one offered to search.
 
 ### Library object article design passport
 
-- Palette: existing paper tokens. `--white-200` page, `--beige` border,
-  `--black` ink, `--gray-darker` for the secondary line, `--brown` for links.
-  Night values come from the theme sheet; the component names no colour.
-- Typography: Source Serif 4 at 24px for the title and 16px for the author and
-  the note; Source Sans Pro at 12px, uppercase, 0.12em for the metadata line
-  and the tags; 14px for links.
-- Spacing and radius: 24px padding, 24px between cover and text, 720px cap,
-  132px cover, `--radius-control` throughout. 16px padding under 768px.
-- Motion passport: the link's underline solidifies over 200ms ease, disabled
-  under reduced motion. Nothing else moves.
-- Scrollbar passport: no scrollable surface.
-- Stability passport: the article is drawn once from the server and never
-  changes shape; hover changes colour only.
+At an object's address the server sends the overview itself: the same window
+the dialog draws, over the shelves, from the first paint. `useIsLive` swaps it
+for the dialog before the browser paints that pass, and closing the dialog
+leaves the library with nothing above its shelves. Until 2026-12-23 it stood in
+the page as a block above the shelves and stayed there after the dialog closed.
+
+- Palette, typography, spacing, radius: the stylesheets of `Modal` and
+  `ObjectOverviewModal`, imported, never copied. A row added to what a visitor
+  sees in the dialog is added to `ObjectArticle` in the same change.
+- Motion passport: none. The dialog that takes its place has no entrance
+  (`arrived`); it closes, and opens from a card, with the usual ones.
+- Scrollbar passport: the dialog's body scrolls, with its own thumb.
+- Stability passport: Copy URL needs the scripts, so its 136 by 36px box is held
+  empty until the dialog brings the button.
+- With no scripts the window stays and its close control is a link to the
+  library.
 
 ## Library magic book and AI accuracy
 
