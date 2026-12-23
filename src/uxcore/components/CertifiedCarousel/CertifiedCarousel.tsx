@@ -31,6 +31,8 @@ interface CertifiedCarouselProps {
 // prefers-reduced-motion and leaves the fade.
 const MOST_ON_A_SIDE = 4;
 const SWIPE_PX = 36;
+/** React 19 knows `inert`, the installed React types do not yet. */
+const OUT_OF_SIGHT = { inert: true } as object;
 /** The turn, and a moment more. */
 const TURN_MS = 340;
 
@@ -160,7 +162,7 @@ const CertifiedCarousel: FC<CertifiedCarouselProps> = ({ people }) => {
                 data-seat={seat}
                 aria-label={username}
                 aria-pressed={place === 0}
-                inert={isHidden}
+                {...(isHidden && OUT_OF_SIGHT)}
                 tabIndex={place === 0 ? 0 : -1}
                 onClick={() => handlePersonClick(index)}
                 onPointerMove={event => hover(event, username, () => person)}
