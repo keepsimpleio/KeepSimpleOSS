@@ -33,11 +33,19 @@ const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function Modal(props: ModalProps): JSX.Element {
-  const { className, title, wrapperClassName, onClose, closeRef, children } =
-    props;
+  const {
+    className,
+    title,
+    wrapperClassName,
+    arrived = false,
+    onClose,
+    closeRef,
+    children,
+  } = props;
   const titleId = useId();
 
   const [isClosing, setIsClosing] = useState(false);
+  const [hasArrived] = useState(arrived);
   // The close effect reads onClose through a ref so a parent re-render while
   // a close is pending (a navigating close re-renders the shelf) cannot
   // restart the effect and fire onClose a second time.
@@ -209,6 +217,7 @@ export function Modal(props: ModalProps): JSX.Element {
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         className={classNames(styles.modal, wrapperClassName, {
+          [styles.arrived]: hasArrived && !isClosing,
           [styles.closing]: isClosing,
         })}
         onPointerDown={handleBackdropPointerDown}

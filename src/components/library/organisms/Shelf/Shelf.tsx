@@ -34,6 +34,7 @@ import type { IObject, ObjectType } from '@local-types/library/object';
 import type { ShelfVisibility } from '@local-types/library/shelf';
 
 import { useAnimatedList } from '@hooks/library/useAnimatedList';
+import { useIsLive } from '@hooks/library/useIsLive';
 
 import { isFavorite, sortFavorites } from '@lib/library/favorites';
 import { libraryPath } from '@lib/library/libraryPath';
@@ -330,6 +331,16 @@ export function Shelf(props: ShelfProps): JSX.Element {
   const objectParam = onShareRoute ? router.query.o : router.query.object;
   const activeSlug = Array.isArray(objectParam) ? objectParam[0] : objectParam;
   const activeObjectId = objectIdFromSlug(activeSlug);
+
+  // At an object's own address the server has already drawn the overview, and
+  // the dialog that opens with the page takes its place without an entrance.
+  const isLive = useIsLive();
+  const [arrivedObjectId, setArrivedObjectId] = useState(
+    isLive || onShareRoute ? null : activeObjectId,
+  );
+  useEffect(() => {
+    if (activeObjectId !== arrivedObjectId) setArrivedObjectId(null);
+  }, [activeObjectId, arrivedObjectId]);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   // Selection is shared across all shelves (one share link spans the whole
@@ -1257,7 +1268,7 @@ export function Shelf(props: ShelfProps): JSX.Element {
         />
       )}
 
-      {activeObject && (
+      {activeObject && isLive && (
         <ObjectOverviewModal
           object={activeObject}
           isOwner={isOwner}
@@ -1271,6 +1282,7 @@ export function Shelf(props: ShelfProps): JSX.Element {
               : objects
           }
           defaultShelfId={homeShelfId(activeObject.id)}
+          arrived={arrivedObjectId === activeObject.id}
           onClose={closeObject}
           onUpdated={handleUpdated}
           onDeleted={handleDeleted}

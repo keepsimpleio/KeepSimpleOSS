@@ -92,6 +92,7 @@ export function ObjectOverviewModal(
     ownerUsername,
     shelfObjects,
     defaultShelfId,
+    arrived,
     onClose,
     onUpdated,
     onDeleted,
@@ -541,6 +542,7 @@ export function ObjectOverviewModal(
     <>
       <Modal
         className={styles.modal}
+        arrived={arrived}
         onClose={guardedOnClose}
         closeRef={closeRef}
       >

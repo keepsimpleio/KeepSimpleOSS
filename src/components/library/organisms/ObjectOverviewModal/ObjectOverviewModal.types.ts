@@ -15,6 +15,8 @@ export interface ObjectOverviewModalProps {
    * Pass the *library owner*, not the viewer.
    */
   ownerUsername: string;
+  /** The server's HTML already shows this overview: no entrance. */
+  arrived?: boolean;
   onClose: () => void | Promise<unknown>;
   /**
    * Sibling objects on the same shelf — passed straight to the edit modal so

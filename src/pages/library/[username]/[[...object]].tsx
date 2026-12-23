@@ -8,6 +8,8 @@ import type { StrapiLibraryEntry } from '@local-types/library/library';
 import type { IObject } from '@local-types/library/object';
 import type { LibraryTag } from '@local-types/library/tag';
 
+import { useIsLive } from '@hooks/library/useIsLive';
+
 import { isSearchableLibrary } from '@lib/library/credit';
 import { objectIdFromSlug } from '@lib/library/objectSlug';
 import { librarySeo, objectSeo } from '@lib/library/seo';
@@ -43,6 +45,8 @@ type LibraryPageProps = {
   objectMeta: ReturnType<typeof objectSeo> | null;
   /** The shelf it stands on. */
   objectShelf: string | null;
+  /** Its place on that shelf, from 1, as the dialog counts it. */
+  objectPosition: number | null;
   /**
    * Whether this library is offered to search. Only the libraries named in
    * `isSearchableLibrary` are; the rest stay open to anyone with the link and
@@ -68,9 +72,14 @@ const LibraryPage: NextPage<LibraryPageProps> = ({
   object,
   objectMeta,
   objectShelf,
+  objectPosition,
   searchable,
 }) => {
   const router = useRouter();
+  // The server's copy of the overview holds the window until the page is live.
+  // The dialog takes its place in the same pass, before the browser paints, and
+  // closing it leaves the library alone. A move inside the site never draws it.
+  const isLive = useIsLive();
   // An owner's rename moves the address shallowly: the server props still
   // carry the old name and the library already on screen, so the page reads
   // the name from the address and only the name moves. Everything else about
@@ -128,12 +137,12 @@ const LibraryPage: NextPage<LibraryPageProps> = ({
             />
             <div className={classNames('library', styles.dashboard)}>
               <main className={styles.content}>
-                {object && (
+                {object && !isLive && (
                   <ObjectArticle
                     object={object}
                     username={pageSeo.username ?? addressUsername}
-                    ownerName={pageSeo.displayName}
                     shelfName={objectShelf}
+                    position={objectPosition}
                   />
                 )}
                 <LibraryTemplate
@@ -193,10 +202,15 @@ export const getServerSideProps: GetServerSideProps<
   const standing = requestedId
     ? shelves
         .flatMap(shelf =>
-          (shelf.attributes.objects?.data ?? []).map(entry => ({
-            entry,
-            shelf: shelf.attributes.name ?? null,
-          })),
+          [...(shelf.attributes.objects?.data ?? [])]
+            .sort(
+              (a, b) => (a.attributes.order ?? 0) - (b.attributes.order ?? 0),
+            )
+            .map((entry, index) => ({
+              entry,
+              position: index + 1,
+              shelf: shelf.attributes.name ?? null,
+            })),
         )
         .find(({ entry }) => entry.id === requestedId)
     : undefined;
@@ -218,6 +232,7 @@ export const getServerSideProps: GetServerSideProps<
       initialTags,
       object: standing?.entry ?? null,
       objectShelf: standing?.shelf ?? null,
+      objectPosition: standing?.position ?? null,
       objectMeta: standing ? objectSeo(standing.entry, seo) : null,
       // The address decides it, not the library the server managed to read: a
       // library that failed to load must not become indexable by accident.
