@@ -23,7 +23,6 @@ const GLOBAL_EXCLUDES = [
   'iframe[src*="google-analytics"]',
   'iframe[src*="googletagmanager"]',
   'iframe[src*="doubleclick"]',
-  'iframe[src*="analytics.ahrefs"]',
   'iframe[src*="mixpanel"]',
   // Embedded third-party widgets (catches Discord/Google OAuth portals, etc.).
   'iframe[src*="google.com"]',

@@ -6,7 +6,6 @@ const ANALYTICS_HOSTS = [
   'api.mixpanel.com',
   'google-analytics.com',
   'googletagmanager.com',
-  'analytics.ahrefs.com',
 ];
 
 export async function blockAnalytics(context: BrowserContext): Promise<void> {

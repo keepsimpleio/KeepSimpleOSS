@@ -4,7 +4,6 @@ import { generateSchema } from '@uxcore/lib/schema';
 import type { TRouter } from '@uxcore/local-types/global';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import Script from 'next/script';
 import type { FC } from 'react';
 
 interface SeoGeneratorProps {
@@ -320,15 +319,6 @@ const SeoGenerator: FC<SeoGeneratorProps> = ({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
         />
       </Head>
-      <Script
-        src="https://analytics.ahrefs.com/analytics.js"
-        data-key={process.env.NEXT_PUBLIC_AHREFS_ANALYTICS_KEY}
-        strategy="afterInteractive"
-      />
-      <Script
-        src="https://seogeosolver.administration.ae/track.js"
-        strategy="afterInteractive"
-      />
     </>
   );
 };
